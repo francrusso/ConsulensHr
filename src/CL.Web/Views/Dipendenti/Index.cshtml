@@ -16,7 +16,7 @@
     <partial name="_FiltroConsulente" />
 </div>
 
-@* Switch lavoro dipendente / professionisti esterni (in base al contratto più recente): stesso componente delle categorie di ConsulensNew. *@
+@* Switch lavoro dipendente / professionisti esterni (in base al contratto più recente): stesso componente delle barre di categorie. *@
 <nav class="invoice-filter-categories mb-3" aria-label="Tipo di rapporto">
     <a class="badge-filtro-categoria @(esterni ? "" : "active")" aria-current="@(esterni ? null : "page")"
        asp-action="Index" asp-route-q="@ViewBag.Ricerca" asp-route-aziendaId="@ViewBag.AziendaId">

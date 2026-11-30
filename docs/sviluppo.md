@@ -196,10 +196,12 @@ del server finiscono in `factory.ErroriServer`, utile per capire un errore 500.
 - **Regole di business nel dominio**: le entità validano sé stesse e lanciano `DomainException` con un messaggio per
   l'utente; i controller usano `Prova(...)` di `AppController` per mostrarlo nel form.
 - **Commenti**: solo dove la logica non è ovvia, per spiegare il perché.
-- **Grafica**: l'aspetto riprende ConsulensNew. I file in `wwwroot/assets` (CSS, font, plugin) sono copiati da lì
-  **invariati**; la palette beige è solo in `assets/css/tema-beige.css`; gli stili delle pagine di questo progetto sono in
-  `wwwroot/css/site.css`. Per le pagine nuove usare i componenti esistenti (`titolo-pagina`, card `radius-15`,
-  `customer-directory`, `invoice-filter-bar`, `customer-actions`).
+- **Grafica**: tutti gli stili dell'app sono in un solo foglio, `wwwroot/css/consulens-hr.css`, caricato dopo Bootstrap,
+  plugin e icone (`assets/css/icons.css`, Remix Icon). La palette (cornice beige, prugna, accento bordeaux) sta nelle
+  variabili `--consulens-*` / `--bs-*` del blocco `:root` in testa al file: per i colori nuovi usare quelle, non valori
+  scritti a mano. Per le pagine nuove usare i componenti esistenti (`titolo-pagina`, card `radius-15`,
+  `customer-directory`, `invoice-filter-bar`, `customer-actions`). I file statici sono indicizzati in compilazione:
+  un foglio nuovo o rinominato si vede solo dopo aver riavviato l'app.
 - **Librerie client** in `wwwroot/lib`: jQuery, Bootstrap (bundle), ApexCharts. Plugin in `wwwroot/assets/plugins`:
   Select2, SimpleBar, MetisMenu.
 - **Documenti caricati** solo nell'archivio (`Archivio:Percorso`), mai in `wwwroot` e mai nel repository.

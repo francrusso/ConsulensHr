@@ -1,6 +1,6 @@
 @inject UtenteCorrente Utente
 @{
-    // Percorso sopra il titolo, come in ConsulensNew: sezione del menù › pagina.
+    // Percorso sopra il titolo: sezione del menù › pagina.
     var controller = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
     var titolo = ViewData["Title"]?.ToString();
     (string Nome, string? Link) sezione = controller switch

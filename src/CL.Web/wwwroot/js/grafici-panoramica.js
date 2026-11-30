@@ -1,10 +1,10 @@
-// Grafici della panoramica con ApexCharts (stessa libreria e colori di ConsulensNew).
+// Grafici della panoramica con ApexCharts.
 // I dati arrivano da blocchi <script type="application/json"> generati dal server (_GraficoAssenze, _GraficoFerie):
 // se un blocco manca (nessun dato: al suo posto c'è il grafico vuoto) quel grafico non si disegna.
 (function () {
     if (typeof ApexCharts === 'undefined') return;
 
-    // Colori dei grafici di ConsulensNew. Pastello: lo stacco bianco tra i segmenti, la legenda
+    // Colori delle categorie (gli stessi dei pallini nelle viste). Pastello: lo stacco bianco tra i segmenti, la legenda
     // e il tooltip garantiscono la lettura anche a chi distingue male i colori.
     var COLORI = { ferie: '#6096FF', malattia: '#FF8553', rol: '#56E39F', altre: '#FFC05C', disponibili: '#BAD1FF' };
     var TESTO = '#7f6670', GRIGLIA = '#f1ebe4';

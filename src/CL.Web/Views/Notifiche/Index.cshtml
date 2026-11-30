@@ -5,7 +5,7 @@
     var ritorno = Context.Request.Path + Context.Request.QueryString;
     var italiano = System.Globalization.CultureInfo.GetCultureInfo("it-IT");
 }
-@* Come la pagina Notifiche di ConsulensNew: promemoria delle non lette, filtri, schede con "Vai alla sezione". *@
+@* Promemoria delle non lette, filtri, schede con "Vai alla sezione". *@
 <div class="breadcrumb-titolo d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
     <h1 class="titolo-pagina mb-0">@ViewData["Title"]</h1>
     <a asp-action="Impostazioni" class="btn btn-primary"><i class="ri-settings-3-line" aria-hidden="true"></i> Impostazioni notifiche</a>

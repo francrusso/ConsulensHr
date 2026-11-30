@@ -3,8 +3,7 @@
 @inject ServizioNotifiche Notifiche
 @inject ArchivioStorico Storico
 @*
-    Struttura ripresa da ConsulensNew (sidebar + topbar + page-content) per avere la stessa estetica;
-    i colori beige vengono da assets/css/tema-beige.css.
+    Struttura: sidebar + topbar + page-content. Tutti gli stili dell'app sono in css/consulens-hr.css.
     Le pagine di accesso (login, password) impostano ViewData["AuthPanel"]: niente menù né barra in alto.
 *@
 @{
@@ -12,7 +11,7 @@
     var ruolo = Utente.IsAmministratore ? "Super amministratore" : Utente.IsConsulente ? "Consulente" : Utente.IsAzienda ? "Referente azienda" : Utente.IsDipendente ? await Avatar.MansioneAsync() : "";
     var inOnboarding = User.HasClaim(c => c.Type == CL.Infrastructure.Identity.ClaimsPersonalizzati.OnboardingDaCompletare);
 
-    // Pulsante "aggiungi" nella barra in alto: dipende dalla sezione e dalla pagina (come in ConsulensNew) e da chi guarda.
+    // Pulsante "aggiungi" nella barra in alto: dipende dalla sezione, dalla pagina e da chi guarda.
     // Url null = nessun pulsante; "#id" apre il pannello a scomparsa della pagina invece di cambiare pagina.
     var sezione = (ViewContext.RouteData.Values["controller"] as string ?? "").ToLowerInvariant();
     var pagina = ViewContext.RouteData.Values["action"] as string ?? "";
@@ -58,15 +57,7 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" />
     <link rel="stylesheet" href="~/assets/plugins/select2/css/select2.min.css" />
     <link rel="stylesheet" href="~/assets/css/icons.css" />
-    <link rel="stylesheet" href="~/assets/css/custom.css" asp-append-version="true" />
-    <link rel="stylesheet" href="~/assets/css/authentication.css" asp-append-version="true" />
-    <link rel="stylesheet" href="~/assets/css/app.css" asp-append-version="true" />
-    <link rel="stylesheet" href="~/assets/css/navigation.css" asp-append-version="true" />
-    <link rel="stylesheet" href="~/assets/css/responsive.css" asp-append-version="true" />
-    <link rel="stylesheet" href="~/assets/css/utilities.css" asp-append-version="true" />
-    <link rel="stylesheet" href="~/assets/css/forms.css" asp-append-version="true" />
-    <link rel="stylesheet" href="~/assets/css/tema-beige.css" asp-append-version="true" />
-    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/consulens-hr.css" asp-append-version="true" />
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
 </head>
 

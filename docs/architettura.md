@@ -159,7 +159,7 @@ Nei test entrambi sono sostituiti da implementazioni finte (`AppFactory`).
 | `Controllers` | Un controller per sezione. I form (view model) sono definiti nello stesso file del controller che li usa. |
 | `Infrastruttura` | Servizi condivisi tra le pagine (vedi sotto), `AppController` (base dei controller), filtri e query riusabili. |
 | `Views` | Viste Razor; le partial iniziano con `_`. `Shared/_Layout.cshtml` contiene sidebar, barra in alto e menù per ruolo. |
-| `wwwroot` | `assets/` (CSS, font e plugin copiati da ConsulensNew), `css/site.css` (stili di questo progetto), `js/` (script delle pagine), `lib/` (jQuery, Bootstrap, ApexCharts). |
+| `wwwroot` | `css/consulens-hr.css` (foglio di stile unico dell'app), `assets/` (icone, font, immagini e plugin), `js/` (script delle pagine), `lib/` (jQuery, Bootstrap, ApexCharts). |
 
 Servizi principali in `Infrastruttura`:
 
