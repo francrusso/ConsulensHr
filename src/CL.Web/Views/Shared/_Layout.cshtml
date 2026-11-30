@@ -238,6 +238,7 @@
                                 </a>
                                 <ul>
                                     <li><a asp-controller="BustePaga" asp-action="Index">Buste paga</a></li>
+                                    @if (Utente.IsConsulente) { <li><a asp-controller="Cedolini" asp-action="Index">Calcolo cedolino</a></li> }
                                     <li><a asp-controller="Documenti" asp-action="Cu">CU</a></li>
                                     @if (!Utente.IsDipendente) { <li><a asp-controller="Documenti" asp-action="Contratti">Contratti</a></li> }
                                     @* Archivio storico: solo per le aziende che arrivano da un altro consulente. *@

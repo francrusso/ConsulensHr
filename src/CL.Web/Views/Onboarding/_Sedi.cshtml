@@ -17,9 +17,9 @@
         {
             var u = i < Model.Unita.Count ? Model.Unita[i] : new CL.Web.Controllers.UnitaForm();
             var nascosta = i >= Model.Unita.Count && !(i == 0 && Model.Unita.Count == 0);
-            <fieldset class="riga-ripetibile" hidden="@nascosta">
-                <legend class="sottotitolo-presenza d-flex justify-content-between align-items-center">Unità locale @(i + 1)
-                    <button type="button" class="btn btn-sm btn-link text-danger togli-riga">Togli</button></legend>
+            <fieldset class="riga-ripetibile card-unita" hidden="@nascosta">
+                <legend class="testa-unita sottotitolo-presenza">Unità locale @(i + 1)
+                    <button type="button" class="btn-togli-familiare togli-riga" title="Elimina" aria-label="Elimina l'unità locale @(i + 1)"><i class="ri-delete-bin-line" aria-hidden="true"></i></button></legend>
                 <input type="hidden" name="Unita[@i].Id" value="@u.Id" />
                 <div class="row g-3">
                     <div class="col-md-4"><label class="form-label" for="u@(i)n">Nome</label><input id="u@(i)n" name="Unita[@i].Nome" value="@u.Nome" class="form-control" placeholder="es. Magazzino Milano" maxlength="150" /></div>

@@ -16,7 +16,7 @@ flowchart LR
 
 | Progetto | Contiene | Dipende da |
 |---|---|---|
-| `src/CL.Domain` | Entità, value object e regole (saldi, calendario, contratti…). Nessuna libreria esterna: si testa senza database. | — |
+| `src/CL.Domain` | Entità, value object e regole (saldi, calendario, contratti…) e il motore paghe (`Paghe/`: CCNL, parametri INPS e fiscali, calcolo del cedolino). Nessuna libreria esterna: si testa senza database. | — |
 | `src/CL.Infrastructure` | EF Core (PostgreSQL/SQLite), ASP.NET Identity, coda email, archivio file, VIES e ricerca indirizzi. | Domain |
 | `src/CL.Web` | ASP.NET Core MVC: controller, viste Razor, servizi che preparano i dati delle pagine, file statici. | Infrastructure, Domain |
 | `tests/CL.Tests` | Test xUnit del dominio, della persistenza e dell'app web completa. | Web, Infrastructure |

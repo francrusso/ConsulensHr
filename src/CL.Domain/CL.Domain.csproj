@@ -3,5 +3,7 @@
   <ItemGroup>
     <!-- Elenco ufficiale ISTAT dei comuni con la sigla della provincia. -->
     <EmbeddedResource Include="ValueObjects\comuni.csv" LogicalName="CL.Domain.comuni.csv" />
+    <!-- Aliquote dell'addizionale comunale IRPEF (open data del Dipartimento delle Finanze). -->
+    <EmbeddedResource Include="Paghe\Normativa\addizionali_comunali.csv" LogicalName="CL.Domain.addizionali_comunali.csv" />
   </ItemGroup>
 </Project>

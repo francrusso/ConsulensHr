@@ -20,7 +20,7 @@ CU e contratti. **Non calcola i cedolini**: i PDF arrivano dal gestionale paghe 
 
 - **Dipendente**: I miei dati, Il mio contratto, Calendario, Richieste, Documenti (buste paga e CU).
 - **Referente**: Panoramica, Profilo azienda, Personale (elenco, team, organigramma), Presenze e assenze, Documenti (anche Contratti).
-- **Consulente**: Panoramica, Aziende, Personale, Presenze e assenze, Turni di lavoro, Documenti; il super amministratore anche Utenti (consulenti compresi).
+- **Consulente**: Panoramica, Aziende, Personale, Presenze e assenze, Turni di lavoro, Documenti (anche Calcolo cedolino); il super amministratore anche Utenti (consulenti compresi).
 - Durante il **percorso guidato** (referente o dipendente al primo accesso) c'è solo la voce del profilo da completare.
 
 Il pulsante in alto a destra cambia con la sezione ("Aggiungi persona", "Nuova azienda", "Nuova richiesta", "Carica busta paga"…).
@@ -198,6 +198,36 @@ solo anno e dura al massimo due mesi.
 - Lo studio può caricare un singolo cedolino dalla scheda, pubblicare, ritirare o eliminare (solo le bozze).
 - Alla pubblicazione la persona riceve un'email (senza allegato). La prima apertura vale come presa visione.
 - Il dipendente vede solo i propri cedolini pubblicati.
+
+### Calcolo cedolino (`/Cedolini`, solo studio)
+
+Motore paghe che calcola il cedolino dai dati del portale. Per ora gestisce due CCNL, riconosciuti dal testo scritto nel
+contratto: **Terziario, distribuzione e servizi Confcommercio** (CNEL H011, rinnovo 22.3.2024) e **Metalmeccanica
+industria** (CNEL C011, rinnovo 22.11.2025). Il livello si può scrivere anche alla vecchia maniera ("4", "5S").
+
+- **Dati usati**: contratto in corso (CCNL, livello, part-time, RAL, data di assunzione per gli scatti), profilo del
+  dipendente (residenza al 1° gennaio, familiari a carico, richiesta detrazioni, TFR al fondo), profilo dell'azienda
+  (voce INAIL, contratti integrativi), presenze comunicate (straordinari, ore non retribuite, malattia, buoni pasto, premi,
+  rimborsi, anticipi), trattenute e benefit attivi. Il numero di dipendenti in forza decide CIGS, FIS e Fondo di Tesoreria.
+- **Calcolo**: paga base, contingenza, terzo elemento/EDR, scatti, superminimo (RAL oltre i minimi; sotto i minimi c'è un
+  avviso); malattia con carenza e integrazione del CCNL (un solo evento nel mese); straordinari con le maggiorazioni;
+  elemento perequativo dei metalmeccanici a giugno; contributi INPS per settore, dimensione e qualifica, con l'1% oltre
+  la prima fascia; Fondo Est, ente bilaterale, QuAS, Metasalute, Fon.Te/Cometa per chi ha il TFR al fondo; IRPEF 2026
+  (23/33/43%) con detrazioni per lavoro e familiari, cuneo fiscale (somma esente fino a 20.000 €, ulteriore detrazione fino
+  a 40.000 €), trattamento integrativo; addizionali dell'anno precedente in rate; TFR e costo azienda.
+- **Anno intero**: si elaborano in sequenza i mesi da gennaio, con quattordicesima a luglio (commercio), tredicesima e
+  conguaglio fiscale a dicembre o alla cessazione. Le addizionali dell'anno prima si stimano rielaborando l'anno
+  precedente, oppure il consulente le scrive a mano.
+- **Opzioni del consulente**: qualifica (se diversa da quella proposta dal livello), valore del buono pasto, reddito
+  annuo presunto, addizionali dell'anno precedente.
+- **Avvisi**: tutto ciò che il calcolo non sa o approssima (CCNL non gestito, comunicazione presenze mancante, comuni
+  con esenzioni particolari, agevolazioni regionali per figli non applicate…).
+- Il calcolo non salva nulla: la pagina si stampa (o si salva in PDF dal browser) e il cedolino ufficiale si carica
+  ancora da *Carica busta paga*.
+
+Parametri normativi in `src/CL.Domain/Paghe/Normativa` (INPS circ. 6/2026, IRPEF L. 199/2025, addizionali regionali
+MEF 2025-2026, addizionali comunali dall'open data MEF in `addizionali_comunali.csv`) e CCNL in `src/CL.Domain/Paghe/Ccnl`:
+si aggiornano lì a ogni rinnovo o circolare, con la fonte nel commento.
 
 ### CU (`/Documenti/Cu`)
 

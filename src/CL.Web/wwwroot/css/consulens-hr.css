@@ -5539,3 +5539,26 @@ input.tessera-emoji.altra-emoji::placeholder { font-size: 12.5px; color: var(--c
   background: var(--bs-secondary-bg-subtle); border: 1px solid var(--consulens-border);
 }
 .scheda-profilo .referenti-azienda .customer-results { margin-bottom: 0; box-shadow: none; }
+
+/* Onboarding, unità locali: ogni unità in una card aperta, cestino in alto a destra */
+.card-unita { background: #fff; border: 1px solid var(--consulens-border); border-radius: 14px; box-shadow: var(--consulens-card-shadow);
+    padding: 16px 20px 20px; margin-bottom: 14px; }
+.card-unita .testa-unita { float: none; width: 100%; display: flex; justify-content: space-between; align-items: center; margin: 0 0 10px; }
+
+/* ── Calcolo cedolino (motore paghe) ── */
+.cedolino-intestazione { display: grid; grid-template-columns: repeat(2, minmax(0, auto)); gap: 2px 24px; }
+.cedolino-intestazione div, .cedolino-dati div { display: flex; justify-content: space-between; gap: 12px; }
+.cedolino-intestazione dt, .cedolino-dati dt { font-weight: 400; color: var(--consulens-description-text); }
+.cedolino-intestazione dd, .cedolino-dati dd { margin: 0; text-align: right; }
+.cedolino-dati div { border-bottom: 1px dashed var(--consulens-alert-secondary-icon-bg); padding: 3px 0; }
+.cedolino-voci td, .cedolino-voci th { white-space: nowrap; }
+.cedolino-voci td:nth-child(2) { white-space: normal; }
+.cedolino-netto { background: var(--consulens-badge-primary-bg); color: var(--consulens-badge-primary-text); }
+@media (max-width: 767px) { .cedolino-intestazione { grid-template-columns: 1fr; } }
+
+@media print {
+  .sidebar-wrapper, .top-header, .no-print, .page-footer, details:not([open]) > *:not(summary) { display: none !important; }
+  .page-wrapper { margin: 0 !important; padding: 0 !important; }
+  .cedolino { break-after: page; box-shadow: none !important; border: 1px solid #ccc; }
+  body { background: #fff !important; }
+}

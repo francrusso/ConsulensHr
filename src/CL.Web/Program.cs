@@ -48,6 +48,7 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddMemoryCache(o => o.SizeLimit = 5000);
 builder.Services.AddScoped<UtenteCorrente>();
 builder.Services.AddScoped<ServizioSaldi>();
+builder.Services.AddScoped<ServizioPaghe>();
 builder.Services.AddScoped<ServizioUfficio>();
 builder.Services.AddScoped<ServizioAvatar>();
 builder.Services.AddScoped<ServizioConsulentiAziende>();
