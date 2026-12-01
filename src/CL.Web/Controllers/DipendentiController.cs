@@ -535,12 +535,8 @@ public sealed class DipendentiController(AppDbContext db, UtenteCorrente utente,
                     form.Modalita, form.GiorniInUfficio);
                 d.Contratti.First(c => c.Id == cid).ImpostaSmartWorking(form.GiorniSmartWorking, form.PeriodoSmartWorking);
             });
-        if (!ModelState.IsValid)
-        {
-            // Il modulo è nella scheda: gli errori tornano come un unico messaggio in cima.
-            Errore(string.Join(" ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).Distinct()));
-            return SchedaAperta(id);
-        }
+        // Il modulo è nella scheda: si torna lì con i dati inseriti e gli errori.
+        if (!ModelState.IsValid) return await SchedaConModulo(d, form);
         await db.SaveChangesAsync();
         Conferma("Contratto aggiornato.");
         return RedirectToAction(nameof(Dettaglio), new { id, sezione = "contratto" });
@@ -733,44 +729,40 @@ public sealed class DipendentiController(AppDbContext db, UtenteCorrente utente,
     /// Scheda della persona: una sola pagina per vedere e modificare. Con <paramref name="modifica"/> i campi sono aperti
     /// (matita nell'elenco o "Modifica dati" nella scheda); le schede sono anagrafica, contratto, ferie e permessi, buste paga.
     /// </summary>
-    public async Task<IActionResult> Dettaglio(Guid id, string? sezione = null, bool modifica = false)
+    public async Task<IActionResult> Dettaglio(Guid id, string? sezione = null, bool modifica = false, bool nuovo = false)
     {
         var d = await utente.Filtra(db.Dipendenti.AsNoTracking()).FirstOrDefaultAsync(x => x.Id == id);
         if (d is null) return NotFound();
-        var form = DipendenteForm.Da(d);
-        form.TeamReferente = await db.Team.AsNoTracking().Where(t => t.ResponsabileId == d.Id).Select(t => t.Id).ToListAsync();
-        return await MostraScheda(d, form, modifica, sezione);
+        // Nuovo contratto: il modulo si apre nella scheda Contratto, lo stesso della correzione.
+        if (nuovo) { ViewBag.ModuloContratto = await NuovoContratto(d); sezione = "contratto"; }
+        return await MostraScheda(d, await FormScheda(d), modifica, sezione);
     }
 
-    public async Task<IActionResult> Assumi(Guid id)
-    {
-        var d = await Trova(id);
-        if (d is null) return NotFound();
-        // Proposto il CCNL indicato dall'azienda nel suo profilo (se è una voce dell'archivio).
-        var ccnlAzienda = await db.ProfiliAzienda.Where(p => p.AziendaId == d.AziendaId).Select(p => p.Ccnl).FirstOrDefaultAsync();
-        return View(new ContrattoForm { DipendenteId = d.Id, NomeDipendente = d.NomeCompleto, DataInizio = Oggi,
-            Ccnl = CL.Domain.Paghe.Ccnl.ArchivioCnel.Trova(ccnlAzienda)?.Codice });
-    }
+    /// <summary>Il vecchio indirizzo del nuovo contratto porta alla scheda Contratto della persona, con il modulo aperto.</summary>
+    public async Task<IActionResult> Assumi(Guid id) =>
+        await Trova(id) is null ? NotFound() : RedirectToAction(nameof(Dettaglio), new { id, sezione = "contratto", nuovo = true });
 
     /// <summary>Nuovo contratto (o incarico, per i professionisti esterni): il dominio rifiuta i periodi sovrapposti.</summary>
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> Assumi(ContrattoForm form)
+    public async Task<IActionResult> Assumi(Guid id, [Bind(Prefix = "contratto")] ContrattoForm form)
     {
-        var d = await Trova(form.DipendenteId);
+        var d = await Trova(id);
         if (d is null) return NotFound();
+        form.DipendenteId = d.Id;
+        form.ContrattoId = null;
         form.NomeDipendente = d.NomeCompleto;
         if (form.Tipo.IsSubordinato())
         {
-            form.Ccnl = CcnlDallArchivio(form.Ccnl, nameof(form.Ccnl)) ?? form.Ccnl;
-            if (string.IsNullOrWhiteSpace(form.Livello)) ModelState.AddModelError(nameof(form.Livello), "Inserisci il livello.");
+            form.Ccnl = CcnlDallArchivio(form.Ccnl, "") ?? form.Ccnl;
+            if (string.IsNullOrWhiteSpace(form.Livello)) ModelState.AddModelError("", "Inserisci il livello.");
         }
-        if (!ModelState.IsValid) return View(form);
+        if (!ModelState.IsValid) return await SchedaConModulo(d, form);
 
         if (!Prova(() => d.Assumi(form.Tipo, form.Ccnl ?? "", form.Livello ?? "", form.DataInizio!.Value, form.DataFine,
                 form.RetribuzioneLordaAnnua!.Value, form.MensilitaAnnue, form.OreSettimanaliFullTime, form.PercentualePartTime,
                 form.GiorniLavorativiSettimana, form.OreFerieAnnue, form.OreRolAnnue, form.Mansione,
                 form.Modalita, form.GiorniInUfficio).ImpostaSmartWorking(form.GiorniSmartWorking, form.PeriodoSmartWorking)))
-            return View(form);
+            return await SchedaConModulo(d, form);
 
         await db.SaveChangesAsync();
         var cosa = form.Tipo.IsSubordinato() ? "contratto" : "incarico";
@@ -778,7 +770,7 @@ public sealed class DipendentiController(AppDbContext db, UtenteCorrente utente,
             $"È stato registrato un {cosa} ({form.Tipo.Descrizione().ToLower()}) per {d.NomeCompleto} dal {form.DataInizio:dd/MM/yyyy}"
             + (form.DataFine is { } fine ? $" al {fine:dd/MM/yyyy}." : ", a tempo indeterminato."));
         Conferma(form.Tipo.IsSubordinato() ? "Contratto registrato." : "Incarico registrato.");
-        return RedirectToAction(nameof(Dettaglio), new { id = d.Id });
+        return RedirectToAction(nameof(Dettaglio), new { id = d.Id, sezione = "contratto" });
     }
 
     /// <summary>Cessazione del rapporto: chiude il contratto attivo a quella data, che diventa anche la sua data di fine.</summary>
@@ -827,6 +819,29 @@ public sealed class DipendentiController(AppDbContext db, UtenteCorrente utente,
         (await Trova(id))?.Contratti.FirstOrDefault(c => c.Id == contrattoId);
 
     /// <summary>Nuova persona o salvataggio non riuscito: la scheda con i campi aperti e gli errori.</summary>
+    private async Task<DipendenteForm> FormScheda(Dipendente d)
+    {
+        var form = DipendenteForm.Da(d);
+        form.TeamReferente = await db.Team.AsNoTracking().Where(t => t.ResponsabileId == d.Id).Select(t => t.Id).ToListAsync();
+        return form;
+    }
+
+    /// <summary>Modulo del nuovo contratto con i valori proposti, tra cui il CCNL indicato dall'azienda nel suo profilo.</summary>
+    private async Task<ContrattoForm> NuovoContratto(Dipendente d)
+    {
+        var ccnlAzienda = await db.ProfiliAzienda.Where(p => p.AziendaId == d.AziendaId).Select(p => p.Ccnl).FirstOrDefaultAsync();
+        return new ContrattoForm { DipendenteId = d.Id, NomeDipendente = d.NomeCompleto, DataInizio = Oggi,
+            Ccnl = CL.Domain.Paghe.Ccnl.ArchivioCnel.Trova(ccnlAzienda)?.Codice };
+    }
+
+    /// <summary>Scheda Contratto riaperta col modulo compilato (nuovo o correzione) e gli errori del salvataggio.</summary>
+    private async Task<IActionResult> SchedaConModulo(Dipendente d, ContrattoForm form)
+    {
+        ViewBag.ModuloContratto = form;
+        var fresco = await utente.Filtra(db.Dipendenti.AsNoTracking()).FirstAsync(x => x.Id == d.Id);
+        return await MostraScheda(fresco, await FormScheda(fresco), modifica: form.ContrattoId is not null, "contratto");
+    }
+
     private async Task<IActionResult> MostraForm(DipendenteForm form)
     {
         var d = form.Id is { } id ? await utente.Filtra(db.Dipendenti.AsNoTracking()).FirstOrDefaultAsync(x => x.Id == id) : null;

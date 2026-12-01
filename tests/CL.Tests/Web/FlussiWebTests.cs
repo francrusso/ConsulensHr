@@ -75,12 +75,12 @@ public sealed class FlussiWebTests : IDisposable
         var dipId = await _app.ConDb(db => db.Dipendenti.Select(d => d.Id).SingleAsync());
 
         // Contratto part-time 50% con importi all'italiana
-        r = await client.InviaForm($"/Dipendenti/Assumi/{dipId}", "/Dipendenti/Assumi", new()
+        r = await client.InviaForm($"/Dipendenti/Assumi/{dipId}", $"/Dipendenti/Assumi/{dipId}", new()
         {
-            ["DipendenteId"] = dipId.ToString(), ["Tipo"] = "TempoIndeterminato", ["DataInizio"] = "2026-01-01",
-            ["Ccnl"] = "H011", ["Livello"] = "4", ["RetribuzioneLordaAnnua"] = "28.000,50", ["MensilitaAnnue"] = "14",
-            ["OreSettimanaliFullTime"] = "40", ["PercentualePartTime"] = "50", ["GiorniLavorativiSettimana"] = "5",
-            ["OreFerieAnnue"] = "160", ["OreRolAnnue"] = "72"
+            ["contratto.DipendenteId"] = dipId.ToString(), ["contratto.Tipo"] = "TempoIndeterminato", ["contratto.DataInizio"] = "2026-01-01",
+            ["contratto.Ccnl"] = "H011", ["contratto.Livello"] = "4", ["contratto.RetribuzioneLordaAnnua"] = "28.000,50", ["contratto.MensilitaAnnue"] = "14",
+            ["contratto.OreSettimanaliFullTime"] = "40", ["contratto.PercentualePartTime"] = "50", ["contratto.GiorniLavorativiSettimana"] = "5",
+            ["contratto.OreFerieAnnue"] = "160", ["contratto.OreRolAnnue"] = "72"
         });
         html = await Testo(r);
         Assert.Contains("Contratto registrato", html);

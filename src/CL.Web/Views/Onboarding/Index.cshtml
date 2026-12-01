@@ -24,7 +24,8 @@
         (CL.Domain.Aziende.ProfiloAzienda.UltimoPasso, "Riepilogo", "ri-file-list-3-line"),
     };
     // Sezione ancora da compilare (solo finché il profilo non è completo): il dominio tiene il primo passo non salvato.
-    bool DaFare(int passo) => !completo && passo < CL.Domain.Aziende.ProfiloAzienda.UltimoPasso && passo >= p.Passo;
+    bool DaFare(int passo) => !completo && passo < CL.Domain.Aziende.ProfiloAzienda.UltimoPasso && passo >= p.Passo
+                              && passo != CL.Domain.Aziende.ProfiloAzienda.PassoSubentro; // il cambio consulente è facoltativo
 }
 <div class="breadcrumb-titolo mb-3">
     <h1 class="titolo-pagina mb-0">@ViewData["Title"]</h1>

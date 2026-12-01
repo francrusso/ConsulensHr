@@ -3,6 +3,7 @@
 <form asp-action="Subentro" method="post" novalidate>
     <partial name="_AziendaId" />
     <div asp-validation-summary="ModelOnly" class="text-danger" role="alert"></div>
+    <p class="small text-body-secondary">Sezione facoltativa: compila quello che sai, aiuta il nuovo consulente a recuperare i dati.</p>
     <div class="row g-3">
         <div class="col-md-6"><label asp-for="ConsulentePrecedente" class="form-label"></label><input asp-for="ConsulentePrecedente" class="form-control" /><span asp-validation-for="ConsulentePrecedente" class="text-danger"></span></div>
         <div class="col-md-6"><label asp-for="ContattiPrecedente" class="form-label"></label><input asp-for="ContattiPrecedente" class="form-control" placeholder="email o telefono" /></div>

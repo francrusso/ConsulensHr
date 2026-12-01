@@ -441,7 +441,8 @@ public sealed class UfficioWebTests : IDisposable
 
         // Persona già presente: si va al modulo del contratto.
         var r = await hr.InviaForm("/Documenti/NuovoContratto", "/Documenti/NuovoContratto", new() { ["NuovaPersona"] = "false", ["DipendenteId"] = _dipId.ToString() });
-        Assert.EndsWith($"/Dipendenti/Assumi/{_dipId}", r.RequestMessage!.RequestUri!.AbsolutePath);
+        Assert.EndsWith($"/Dipendenti/Dettaglio/{_dipId}", r.RequestMessage!.RequestUri!.AbsolutePath); // modulo del contratto nella scheda
+        Assert.Contains("nuovo=true", r.RequestMessage!.RequestUri!.Query, StringComparison.OrdinalIgnoreCase);
 
         // Persona nuova: la si crea dalla stessa schermata e poi si compila il contratto.
         r = await hr.InviaForm("/Documenti/NuovoContratto", "/Documenti/NuovoContratto", new()
@@ -451,7 +452,8 @@ public sealed class UfficioWebTests : IDisposable
         });
         var nuova = await _app.ConDb(db => db.Dipendenti.SingleAsync(d => d.Cognome == "Verdi"));
         Assert.Equal(_aziendaId, nuova.AziendaId);
-        Assert.EndsWith($"/Dipendenti/Assumi/{nuova.Id}", r.RequestMessage!.RequestUri!.AbsolutePath);
+        Assert.EndsWith($"/Dipendenti/Dettaglio/{nuova.Id}", r.RequestMessage!.RequestUri!.AbsolutePath); // modulo del contratto nella scheda
+        Assert.Contains("nuovo=true", r.RequestMessage!.RequestUri!.Query, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("ora inserisci il contratto", WebUtility.HtmlDecode(await r.Content.ReadAsStringAsync()));
         Assert.Equal("anna.verdi@test.it", nuova.Email);
         Assert.Contains("Verdi Anna", WebUtility.HtmlDecode(await hr.GetStringAsync("/Dipendenti"))); // subito nella tabella del personale

@@ -237,6 +237,9 @@ public sealed class DatiPersonaliController(
 
     public async Task<IActionResult> Index(Guid? dipendenteId, int? passo)
     {
+        // Studio e referente gestiscono i dati della persona da un'unica schermata: la sua scheda (card "Dati personali per le paghe").
+        if (!utente.IsDipendente)
+            return dipendenteId is { } id ? Redirect(Url.Action("Dettaglio", "Dipendenti", new { id })! + "#cardPaghe") : RedirectToAction("Index", "Dipendenti");
         var (dip, profilo) = await Carica(dipendenteId);
         if (dip is null) return utente.IsDipendente ? NotFound() : RedirectToAction("Index", "Dipendenti");
         // Dati completi: sezioni a schede (si parte dai dati anagrafici); durante il percorso si va per passi, senza saltare avanti.
@@ -407,7 +410,7 @@ public sealed class DatiPersonaliController(
     private async Task Avvisa(Dipendente dip, string cosa) =>
         await notifiche.InviaAsync(TipoNotifica.DatiPersonaliAggiornati,
             [.. await db.StudioAsync(dip.AziendaId), .. await db.ReferentiAsync(dip.AziendaId)],
-            $"{dip.NomeCompleto} {cosa}", $"{dip.NomeCompleto} {cosa}.", $"/DatiPersonali?dipendenteId={dip.Id}");
+            $"{dip.NomeCompleto} {cosa}", $"{dip.NomeCompleto} {cosa}.", $"/Dipendenti/Dettaglio/{dip.Id}#cardPaghe");
 
     public static IEnumerable<SelectListItem> Generi =>
         Enum.GetValues<Genere>().Select(g => new SelectListItem(g.Descrizione(), g.ToString()));

@@ -104,16 +104,16 @@ public sealed class CcnlWebTests : IDisposable
         await c.Accedi("consulente@studio.it");
         Dictionary<string, string> Campi(string ccnl) => new()
         {
-            ["DipendenteId"] = dipId.ToString(), ["Tipo"] = "TempoIndeterminato", ["DataInizio"] = "2026-01-01",
-            ["Ccnl"] = ccnl, ["Livello"] = "4", ["RetribuzioneLordaAnnua"] = "28000", ["MensilitaAnnue"] = "14",
-            ["OreSettimanaliFullTime"] = "40", ["PercentualePartTime"] = "100", ["GiorniLavorativiSettimana"] = "5",
-            ["OreFerieAnnue"] = "160", ["OreRolAnnue"] = "72",
+            ["contratto.DipendenteId"] = dipId.ToString(), ["contratto.Tipo"] = "TempoIndeterminato", ["contratto.DataInizio"] = "2026-01-01",
+            ["contratto.Ccnl"] = ccnl, ["contratto.Livello"] = "4", ["contratto.RetribuzioneLordaAnnua"] = "28000", ["contratto.MensilitaAnnue"] = "14",
+            ["contratto.OreSettimanaliFullTime"] = "40", ["contratto.PercentualePartTime"] = "100", ["contratto.GiorniLavorativiSettimana"] = "5",
+            ["contratto.OreFerieAnnue"] = "160", ["contratto.OreRolAnnue"] = "72",
         };
-        var html = WebUtility.HtmlDecode(await (await c.InviaForm($"/Dipendenti/Assumi/{dipId}", "/Dipendenti/Assumi", Campi("Commercio"))).Content.ReadAsStringAsync());
+        var html = WebUtility.HtmlDecode(await (await c.InviaForm($"/Dipendenti/Assumi/{dipId}", $"/Dipendenti/Assumi/{dipId}", Campi("Commercio"))).Content.ReadAsStringAsync());
         Assert.Contains("Il CCNL va scelto dall'archivio CNEL", html);
         Assert.Equal(0, await _app.ConDb(db => db.Contratti.CountAsync()));
 
-        await c.InviaForm($"/Dipendenti/Assumi/{dipId}", "/Dipendenti/Assumi", Campi("h011"));
+        await c.InviaForm($"/Dipendenti/Assumi/{dipId}", $"/Dipendenti/Assumi/{dipId}", Campi("h011"));
         Assert.Equal("H011", await _app.ConDb(db => db.Contratti.Select(x => x.Ccnl).SingleAsync()));
     }
 }

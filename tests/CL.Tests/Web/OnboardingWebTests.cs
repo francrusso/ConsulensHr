@@ -274,4 +274,17 @@ public sealed class OnboardingWebTests : IDisposable
         p.ImpostaDatiSocietari(new("S.r.l.", null, "47.11", null, "ACME@PEC.IT", null));
         Assert.Equal("acme@pec.it", p.Pec);
     }
+
+    [Fact]
+    public void Il_cambio_consulente_e_facoltativo()
+    {
+        var p = new ProfiloAzienda(Guid.NewGuid());
+        p.ImpostaSubentro(true);
+        Assert.DoesNotContain("cambio consulente", p.Mancanti());
+        p.ImpostaDatiSubentro(new(null, null, null, null));
+        Assert.Null(p.ConsulentePrecedente);
+        Assert.Null(p.DataSubentro);
+        p.ImpostaDatiSubentro(new("Studio Neri", null, null, new DateOnly(2026, 11, 1)));
+        Assert.Equal("Studio Neri", p.ConsulentePrecedente);
+    }
 }

@@ -7,16 +7,28 @@
     var scelto = Guid.TryParse(Context.Request.Query["contratto"], out var idScelto) ? contratti.FirstOrDefault(c => c.Id == idScelto) : null;
     var corrente = scelto ?? contratti.FirstOrDefault(c => c.AttivoIl(oggi)) ?? contratti.FirstOrDefault();
     var storico = contratti.Where(c => c != corrente).ToList();
+    // Modulo aperto dal controller: nuovo contratto (?nuovo=true o errori del salvataggio) o correzione rifiutata.
+    var modulo = ViewBag.ModuloContratto as CL.Web.Controllers.ContrattoForm;
+    var nuovoContratto = modulo is { ContrattoId: null };
     string E(decimal v) => v.ToString("C0", it);
     string Ore(decimal v) => v.ToString("0.##", it) + " h";
 }
 
 <div class="scheda-contratto">
-@if (corrente is null)
+@if (nuovoContratto)
+{
+    @* Nuovo contratto: stesso modulo della correzione, al posto del contratto in corso (così i campi non si ripetono). *@
+    <section class="card radius-15 p-3 p-md-4 mb-3 sezione-profilo" aria-labelledby="titoloNuovoContratto">
+        <h2 class="titolo-sezione-profilo" id="titoloNuovoContratto">Nuovo contratto o incarico</h2>
+        <partial name="_ModuloContratto" model="modulo" />
+    </section>
+}
+else if (corrente is null)
 {
     <section class="card radius-15 p-4 mb-3 text-center">
         <span class="elenco-vuoto-icona mx-auto" aria-hidden="true"><i class="ri-file-text-line"></i></span>
         <p class="text-body-secondary mb-3">Nessun contratto registrato.</p>
+        <div><a asp-action="Dettaglio" asp-route-id="@idDip" asp-route-sezione="contratto" asp-route-nuovo="true" class="btn btn-primary"><i class="ri-file-add-line" aria-hidden="true"></i> Registra il contratto</a></div>
     </section>
 }
 else
@@ -53,35 +65,8 @@ else
                 <div><dt>Ferie · ROL</dt><dd>@Ore(corrente.SpettanzaAnnua(CL.Domain.Assenze.TipoAssenza.Ferie)) · @Ore(corrente.SpettanzaAnnua(CL.Domain.Assenze.TipoAssenza.Rol))</dd></div>
             }
         </dl>
-        @* Correzione del contratto (campi aperti con "Modifica dati"). Il nome della variabile dà il prefisso dei campi
-           ("contratto."), lo stesso di [Bind(Prefix = "contratto")] nell'azione ModificaContratto. *@
-        @{ var contratto = ContrattoForm.Da(corrente); }
-        <form asp-action="ModificaContratto" asp-route-id="@idDip" method="post" novalidate class="solo-modifica modulo-contratto">
-            <input type="hidden" asp-for="@contratto.ContrattoId" />
-            <div class="campi-profilo">
-                <div class="campo-largo"><label asp-for="@contratto.Tipo" class="form-label">Tipo di rapporto</label><select asp-for="@contratto.Tipo" asp-items="CL.Web.Controllers.ContrattoForm.Tipi" class="form-select"></select></div>
-                <div class="campo-largo"><label for="contratto_Ccnl" class="form-label">CCNL</label><partial name="_SelectCcnl" model="@(("contratto.Ccnl", "contratto_Ccnl", contratto.Ccnl, (string?)"contratto_Livello"))" /></div>
-                <div><label asp-for="@contratto.Livello" class="form-label"></label><input asp-for="@contratto.Livello" class="form-control" /></div>
-                <div class="campo-largo"><label asp-for="@contratto.Mansione" class="form-label"></label><input asp-for="@contratto.Mansione" class="form-control" placeholder="es. Designer" /></div>
-                <div><label asp-for="@contratto.DataInizio" class="form-label"></label><input asp-for="@contratto.DataInizio" type="date" class="form-control" /></div>
-                <div><label asp-for="@contratto.DataFine" class="form-label">Scadenza</label><input asp-for="@contratto.DataFine" type="date" class="form-control" /></div>
-                <div><label asp-for="@contratto.OreSettimanaliFullTime" class="form-label">Ore settimanali full-time</label><input asp-for="@contratto.OreSettimanaliFullTime" type="text" inputmode="decimal" class="form-control" /></div>
-                <div><label asp-for="@contratto.PercentualePartTime" class="form-label">Part-time (%)</label><input asp-for="@contratto.PercentualePartTime" type="text" inputmode="decimal" class="form-control" /></div>
-                <div><label asp-for="@contratto.Modalita" class="form-label">Modalità di lavoro</label><select asp-for="@contratto.Modalita" asp-items="CL.Web.Controllers.ContrattoForm.ElencoModalita" class="form-select" data-mostra="giorniUfficio smartConcesso" data-valore="Ibrido InPresenza"></select></div>
-                <div id="smartConcesso"><label asp-for="@contratto.GiorniSmartWorking" class="form-label"></label>
-                    <div class="input-group"><input asp-for="@contratto.GiorniSmartWorking" type="number" min="0" max="23" class="form-control" placeholder="0" /><select asp-for="@contratto.PeriodoSmartWorking" asp-items="CL.Web.Controllers.ContrattoForm.ElencoPeriodi" class="form-select" aria-label="Periodo dello smart working"></select></div></div>
-                <div id="giorniUfficio"><label asp-for="@contratto.GiorniInUfficio" class="form-label">Giorni in ufficio a settimana</label><input asp-for="@contratto.GiorniInUfficio" type="number" min="1" max="5" class="form-control" /></div>
-                <div><label asp-for="@contratto.GiorniLavorativiSettimana" class="form-label">Giorni a settimana</label><select asp-for="@contratto.GiorniLavorativiSettimana" class="form-select"><option value="5">5</option><option value="6">6</option></select></div>
-                <div><label asp-for="@contratto.RetribuzioneLordaAnnua" class="form-label">@(subordinato ? "RAL (€)" : "Compenso annuo (€)")</label><input asp-for="@contratto.RetribuzioneLordaAnnua" type="text" inputmode="decimal" class="form-control" /></div>
-                <div><label asp-for="@contratto.MensilitaAnnue" class="form-label">Mensilità</label><input asp-for="@contratto.MensilitaAnnue" type="number" min="12" max="16" class="form-control" /></div>
-                <div><label asp-for="@contratto.OreFerieAnnue" class="form-label">Ferie annue (ore)</label><input asp-for="@contratto.OreFerieAnnue" type="text" inputmode="decimal" class="form-control" /></div>
-                <div><label asp-for="@contratto.OreRolAnnue" class="form-label">ROL annui (ore)</label><input asp-for="@contratto.OreRolAnnue" type="text" inputmode="decimal" class="form-control" /></div>
-            </div>
-            <div class="d-flex justify-content-end gap-2 mt-3">
-                <a asp-action="Dettaglio" asp-route-id="@idDip" asp-route-sezione="contratto" class="btn btn-outline-secondary">Annulla</a>
-                <button type="submit" class="btn btn-primary">Salva il contratto</button>
-            </div>
-        </form>
+        @* Correzione del contratto (campi aperti con "Modifica dati"): lo stesso modulo del nuovo contratto. *@
+        <partial name="_ModuloContratto" model="@(modulo ?? CL.Web.Controllers.ContrattoForm.Da(corrente))" />
         @if (inCorso)
         {
             <form asp-action="Cessa" asp-route-id="@idDip" method="post" class="d-flex flex-wrap align-items-end gap-2 border-top pt-3 mt-3 solo-lettura"

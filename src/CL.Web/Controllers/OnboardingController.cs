@@ -101,11 +101,12 @@ public sealed class VoceInailForm
 
 public sealed class SubentroForm
 {
-    [Required(ErrorMessage = "Indica il consulente precedente."), StringLength(200), Display(Name = "Consulente o studio precedente")]
+    // Sezione facoltativa: nessun campo obbligatorio.
+    [StringLength(200), Display(Name = "Consulente o studio precedente")]
     public string? ConsulentePrecedente { get; set; }
     [StringLength(300), Display(Name = "Contatti (email, telefono)")]
     public string? ContattiPrecedente { get; set; }
-    [Required(ErrorMessage = "Indica da quando passate al nuovo consulente."), Display(Name = "Data del cambio")]
+    [Display(Name = "Data del cambio")]
     public DateOnly? DataSubentro { get; set; }
     /// <summary>Mese nel formato yyyy-MM (campo "month").</summary>
     [Display(Name = "Ultimo mese elaborato dal consulente precedente")]
@@ -349,7 +350,7 @@ public sealed class OnboardingController(
         if (azienda is null) return NotFound();
         DateOnly? ultimo = DateOnly.TryParseExact((form.UltimoMeseElaborato ?? "") + "-01", "yyyy-MM-dd", out var u) ? u : null;
         if (!ModelState.IsValid
-            || !Prova(() => profilo.ImpostaDatiSubentro(new DatiSubentro(form.ConsulentePrecedente!, form.ContattiPrecedente, form.DataSubentro!.Value, ultimo))))
+            || !Prova(() => profilo.ImpostaDatiSubentro(new DatiSubentro(form.ConsulentePrecedente, form.ContattiPrecedente, form.DataSubentro, ultimo))))
             return await Mostra(azienda, profilo, ProfiloAzienda.PassoSubentro, form);
         return await SalvaEAvanza(azienda, profilo, ProfiloAzienda.PassoSubentro);
     }

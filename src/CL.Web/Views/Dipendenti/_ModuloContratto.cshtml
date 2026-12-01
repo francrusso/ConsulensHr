@@ -1,0 +1,110 @@
+@model CL.Web.Controllers.ContrattoForm
+@*
+    Unico modulo del contratto, nella scheda Contratto della persona: lo stesso per registrare un nuovo contratto
+    (ContrattoId vuoto → Assumi) e per correggerne uno (→ ModificaContratto, visibile con "Modifica dati").
+    I campi hanno il prefisso "contratto." che le azioni leggono con [Bind(Prefix = "contratto")].
+    Per i professionisti esterni (tipo nel gruppo "Professionisti esterni") spariscono CCNL, orario e spettanze.
+*@
+@{
+    ViewData.TemplateInfo.HtmlFieldPrefix = "contratto";
+    var nuovo = Model.ContrattoId is null;
+}
+<form asp-action="@(nuovo ? "Assumi" : "ModificaContratto")" asp-route-id="@Model.DipendenteId" method="post" novalidate
+      class="row g-3 modulo-contratto @(nuovo ? "" : "solo-modifica")" data-modulo-contratto>
+    <div asp-validation-summary="All" class="alert alert-danger radius-15 col-12" role="alert"></div>
+    <input type="hidden" asp-for="DipendenteId" />
+    <input type="hidden" asp-for="ContrattoId" />
+
+    <h3 class="h6 col-12 mb-0">Rapporto</h3>
+    <div class="col-md-4">
+        <label asp-for="Tipo" class="form-label"></label>
+        <select asp-for="Tipo" asp-items="CL.Web.Controllers.ContrattoForm.Tipi" class="form-select" data-tipo-rapporto></select>
+        <div class="form-text solo-esterno">Professionista esterno: niente CCNL, orario né ferie da maturare.</div>
+    </div>
+    <div class="col-md-4">
+        <label asp-for="DataInizio" class="form-label"></label>
+        <input asp-for="DataInizio" type="date" class="form-control" aria-required="true" />
+    </div>
+    <div class="col-md-4">
+        <label asp-for="DataFine" class="form-label"></label>
+        <input asp-for="DataFine" type="date" class="form-control" />
+        <div class="form-text">Obbligatoria per il tempo determinato.</div>
+    </div>
+    <div class="col-md-6 solo-dipendente">
+        <label for="contratto_Ccnl" class="form-label">CCNL applicato</label>
+        <partial name="_SelectCcnl" model="@(("contratto.Ccnl", "contratto_Ccnl", Model.Ccnl, (string?)"contratto_Livello"))" />
+    </div>
+    <div class="col-md-2 solo-dipendente">
+        <label asp-for="Livello" class="form-label"></label>
+        <input asp-for="Livello" class="form-control" aria-required="true" />
+    </div>
+    <div class="col-md-4">
+        <label asp-for="Mansione" class="form-label"></label>
+        <input asp-for="Mansione" class="form-control" placeholder="es. Designer" />
+    </div>
+
+    <h3 class="h6 col-12 mt-4 mb-0"><span class="solo-dipendente">Retribuzione e orario</span><span class="solo-esterno">Compenso</span></h3>
+    <div class="col-md-4">
+        <label asp-for="RetribuzioneLordaAnnua" class="form-label"><span class="solo-dipendente">Retribuzione lorda annua (€)</span><span class="solo-esterno">Compenso annuo lordo previsto (€)</span></label>
+        <input asp-for="RetribuzioneLordaAnnua" type="text" inputmode="decimal" class="form-control" placeholder="es. 28000,00" aria-required="true" />
+    </div>
+    <div class="col-md-2 solo-dipendente">
+        <label asp-for="MensilitaAnnue" class="form-label"></label>
+        <input asp-for="MensilitaAnnue" type="number" min="12" max="16" class="form-control" />
+    </div>
+    <div class="col-md-3 solo-dipendente">
+        <label asp-for="OreSettimanaliFullTime" class="form-label"></label>
+        <input asp-for="OreSettimanaliFullTime" type="text" inputmode="decimal" class="form-control" />
+    </div>
+    <div class="col-md-3 solo-dipendente">
+        <label asp-for="PercentualePartTime" class="form-label"></label>
+        <input asp-for="PercentualePartTime" type="text" inputmode="decimal" class="form-control" />
+        <div class="form-text">100 = full-time.</div>
+    </div>
+    <div class="col-md-3 solo-dipendente">
+        <label asp-for="GiorniLavorativiSettimana" class="form-label"></label>
+        <select asp-for="GiorniLavorativiSettimana" class="form-select">
+            <option value="5">5 (lun–ven)</option>
+            <option value="6">6 (lun–sab)</option>
+        </select>
+    </div>
+    <div class="col-md-3">
+        <label asp-for="Modalita" class="form-label"></label>
+        <select asp-for="Modalita" asp-items="CL.Web.Controllers.ContrattoForm.ElencoModalita" class="form-select" data-mostra="contrattoGiorniUfficio contrattoSmart" data-valore="Ibrido InPresenza"></select>
+    </div>
+    <div class="col-md-3" id="contrattoSmart">
+        <label asp-for="GiorniSmartWorking" class="form-label"></label>
+        <div class="input-group"><input asp-for="GiorniSmartWorking" type="number" min="0" max="23" class="form-control" placeholder="0" /><select asp-for="PeriodoSmartWorking" asp-items="CL.Web.Controllers.ContrattoForm.ElencoPeriodi" class="form-select" aria-label="Periodo dello smart working"></select></div>
+    </div>
+    <div class="col-md-3" id="contrattoGiorniUfficio">
+        <label asp-for="GiorniInUfficio" class="form-label"></label>
+        <input asp-for="GiorniInUfficio" type="number" min="1" max="5" class="form-control" />
+    </div>
+
+    <h3 class="h6 col-12 mt-4 mb-0 solo-dipendente">Spettanze annue da CCNL</h3>
+    <p class="col-12 text-body-secondary small mb-0 solo-dipendente">Valori riferiti al full-time: per i part-time vengono riproporzionati automaticamente.</p>
+    <div class="col-md-6 solo-dipendente">
+        <label asp-for="OreFerieAnnue" class="form-label"></label>
+        <input asp-for="OreFerieAnnue" type="text" inputmode="decimal" class="form-control" />
+    </div>
+    <div class="col-md-6 solo-dipendente">
+        <label asp-for="OreRolAnnue" class="form-label"></label>
+        <input asp-for="OreRolAnnue" type="text" inputmode="decimal" class="form-control" />
+    </div>
+
+    <div class="col-12 d-flex justify-content-end gap-2 mt-4">
+        <a asp-action="Dettaglio" asp-route-id="@Model.DipendenteId" asp-route-sezione="contratto" class="btn btn-outline-secondary">Annulla</a>
+        <button type="submit" class="btn btn-primary">@(nuovo ? "Registra contratto" : "Salva il contratto")</button>
+    </div>
+</form>
+<script>
+    // Campi del lavoro dipendente nascosti per i professionisti esterni (gruppo "Professionisti esterni" della select).
+    document.querySelectorAll('[data-modulo-contratto]').forEach(function (modulo) {
+        if (modulo.dataset.pronto) return;
+        modulo.dataset.pronto = '1';
+        const tipo = modulo.querySelector('[data-tipo-rapporto]');
+        const esterni = [...tipo.querySelectorAll('optgroup')].find(g => g.label === 'Professionisti esterni');
+        const aggiorna = () => modulo.classList.toggle('rapporto-esterno', !!esterni && [...esterni.children].some(o => o.selected));
+        tipo.addEventListener('change', aggiorna); aggiorna();
+    });
+</script>

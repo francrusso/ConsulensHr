@@ -142,8 +142,11 @@ public sealed class DatiPersonaliWebTests : IDisposable
         await _app.CreaUtente("hr@acme.test", Ruoli.Azienda, _aziendaId);
         var hr = _app.CreateClient();
         await hr.Accedi("hr@acme.test");
-        var html = WebUtility.HtmlDecode(await hr.GetStringAsync($"/DatiPersonali?dipendenteId={_dipId}&passo=3")); // scheda "Stipendio e TFR"
-        Assert.Contains("Dati personali di Rossi Mario", html);
+        // Studio e referente non hanno una pagina a parte: il vecchio indirizzo porta alla scheda della persona.
+        var r0 = await hr.GetAsync($"/DatiPersonali?dipendenteId={_dipId}&passo=3");
+        Assert.Equal($"/Dipendenti/Dettaglio/{_dipId}", r0.RequestMessage!.RequestUri!.AbsolutePath);
+        var html = await Testo(r0);
+        Assert.Contains("Dati personali per le paghe", html);
         Assert.Contains("IT60X0542811101000000123456", html);
         Assert.Contains("Completi", WebUtility.HtmlDecode(await hr.GetStringAsync($"/Dipendenti/Dettaglio/{_dipId}")));
 

@@ -21,7 +21,7 @@
     {
         ("turni", "Salvati" or "Modello") when Utente.IsAzienda => (Url.Action("Modello", "Turni"), "Crea turno salvato", "ri-add-line"),
         ("onboarding", _) when Utente.IsConsulente => (Url.Action("Nuovo", "Dipendenti", new { aziendaId = query["aziendaId"].FirstOrDefault() }), "Aggiungi persona", "ri-user-add-line"),
-        ("dipendenti", "Dettaglio") when gestisce && query["sezione"] == "contratto" => (Url.Action("Assumi", "Dipendenti", new { id = ViewContext.RouteData.Values["id"] }), "Nuovo contratto", "ri-file-add-line"),
+        ("dipendenti", "Dettaglio") when gestisce && query["sezione"] == "contratto" => (Url.Action("Dettaglio", "Dipendenti", new { id = ViewContext.RouteData.Values["id"], sezione = "contratto", nuovo = true }), "Nuovo contratto", "ri-file-add-line"),
         ("dipendenti", _) when gestisce => (Url.Action("Nuovo", "Dipendenti", new { aziendaId = query["aziendaId"].FirstOrDefault() }),
             query["esterni"] == "true" ? "Aggiungi professionista" : "Aggiungi persona", "ri-user-add-line"),
         ("aziende", _) when Utente.IsConsulente => (Url.Action("Nuova", "Aziende"), "Nuova azienda", "ri-add-line"),

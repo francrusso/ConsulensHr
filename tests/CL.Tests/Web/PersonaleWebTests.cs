@@ -38,11 +38,11 @@ public sealed class PersonaleWebTests : IDisposable
         // Lavoro dipendente senza CCNL: rifiutato. Partita IVA senza CCNL: accettata, senza ferie da maturare.
         var campi = new Dictionary<string, string>
         {
-            ["DipendenteId"] = bianchi.ToString(), ["Tipo"] = "TempoIndeterminato", ["DataInizio"] = $"{anno}-02-01",
-            ["RetribuzioneLordaAnnua"] = "30000", ["Mansione"] = "Consulenza grafica",
+            ["contratto.DipendenteId"] = bianchi.ToString(), ["contratto.Tipo"] = "TempoIndeterminato", ["contratto.DataInizio"] = $"{anno}-02-01",
+            ["contratto.RetribuzioneLordaAnnua"] = "30000", ["contratto.Mansione"] = "Consulenza grafica",
         };
-        Assert.Contains("Scegli il CCNL dall'elenco", await Testo(await hr.InviaForm($"/Dipendenti/Assumi/{bianchi}", "/Dipendenti/Assumi", new(campi))));
-        var html = await Testo(await hr.InviaForm($"/Dipendenti/Assumi/{bianchi}", "/Dipendenti/Assumi", new(campi) { ["Tipo"] = "LavoroAutonomo" }));
+        Assert.Contains("Scegli il CCNL dall'elenco", await Testo(await hr.InviaForm($"/Dipendenti/Assumi/{bianchi}", $"/Dipendenti/Assumi/{bianchi}", new(campi))));
+        var html = await Testo(await hr.InviaForm($"/Dipendenti/Assumi/{bianchi}", $"/Dipendenti/Assumi/{bianchi}", new(campi) { ["contratto.Tipo"] = "LavoroAutonomo" }));
         Assert.Contains("Incarico registrato", html);
         Assert.Contains("Professionista esterno", html);
         var contratto = (await _app.ConDb(db => db.Dipendenti.SingleAsync(d => d.Id == bianchi))).Contratti.Single();

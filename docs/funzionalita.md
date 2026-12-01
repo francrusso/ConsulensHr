@@ -68,6 +68,8 @@ scheda: da lì si conferma, solo quando non manca nulla.
 4. **Contratto e posizioni**: CCNL, matricola INPS, codice ditta e PAT INAIL, Cassa Edile, ente bilaterale, fondo
    pensione, orario; oppure "nessun contratto attivo".
 5. **Paghe**: IBAN di addebito, giorno di pagamento, note.
+   **Cambio consulente** (solo per le aziende già operative che arrivano da un altro consulente): consulente precedente,
+   contatti, data del cambio, ultimo mese elaborato; tutti facoltativi, non serve per completare il profilo.
 6. **Riepilogo e conferma privacy** (art. 28 GDPR): il profilo diventa completo e i consulenti dell'azienda ricevono un'email.
 
 La scheda **Tipi di richiesta**: l'azienda sceglie quali richieste
@@ -86,8 +88,10 @@ assenze si possono disattivare).
 
 ### Assunzione
 
-"Aggiungi persona" apre la scheda vuota; dopo il salvataggio si passa ad **Assumi** per il contratto o l'incarico.
-In alternativa: Documenti › Nuovo contratto, scegliendo una persona esistente o creandone una.
+"Aggiungi persona" apre la scheda vuota; dopo il salvataggio si apre la scheda **Contratto** della persona con il
+modulo del nuovo contratto o incarico. È lo stesso modulo con cui si corregge un contratto ("Modifica dati" nella stessa
+scheda): un'unica schermata per vedere, registrare e modificare. Ci si arriva anche dal pulsante "Nuovo contratto" della
+scheda Contratto e da Documenti › Nuovo contratto, scegliendo una persona esistente o creandone una.
 
 Regole: CCNL e livello obbligatori solo per il lavoro dipendente; i professionisti esterni non maturano ferie né ROL;
 almeno 16 anni alla data di inizio; niente contratti sovrapposti; il codice fiscale è unico nell'azienda.
@@ -102,12 +106,13 @@ I contratti vecchi con il CCNL scritto a mano lo mostrano com'era; alla prima mo
 
 ### Scheda della persona
 
-Una sola pagina per vedere e modificare, con le sezioni:
+Una sola pagina per vedere e modificare (per studio e referente non esistono altre schermate con gli stessi dati:
+anche il vecchio indirizzo "Dati personali" della persona e la notifica dei dati aggiornati portano qui), con le sezioni:
 
 - **Anagrafica**: dati personali, residenza, IBAN, foto, genere e pronomi (da cui nasce l'avatar segnaposto), sede di
   lavoro, team, posizione, responsabile diretto, team di cui è responsabile, referente paghe (uno per azienda), accesso
   al portale e i **dati per le paghe** compilati dal dipendente.
-- **Contratto**: correzione (stessi controlli dell'assunzione), cessazione, PDF firmato (massimo 10 MB), contratti precedenti.
+- **Contratto**: nuovo contratto e correzione con lo stesso modulo, cessazione, PDF firmato (massimo 10 MB), contratti precedenti.
 - **Assenze e presenze**: saldi di ferie e ROL con il residuo dell'anno precedente (modificabile da studio e referente),
   giorni in ufficio, da remoto e di assenza mese per mese, elenco delle richieste.
 - **Buste paga** della persona.

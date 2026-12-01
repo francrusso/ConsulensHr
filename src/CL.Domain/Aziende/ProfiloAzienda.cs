@@ -125,7 +125,8 @@ public sealed class UnitaLocale
 }
 
 /// <summary>Cambio consulente: chi seguiva le paghe prima e da quando passa al nuovo consulente.</summary>
-public sealed record DatiSubentro(string ConsulentePrecedente, string? ContattiPrecedente, DateOnly DataSubentro, DateOnly? UltimoMeseElaborato);
+/// <summary>Cambio consulente: tutti i dati sono facoltativi (l'azienda può non conoscerli o non volerli indicare).</summary>
+public sealed record DatiSubentro(string? ConsulentePrecedente, string? ContattiPrecedente, DateOnly? DataSubentro, DateOnly? UltimoMeseElaborato);
 
 /// <summary>Dati per le paghe. Il referente paghe non è più qui: è la persona del personale segnata come tale nella sua scheda.</summary>
 public sealed record DatiPaghe(Iban? IbanAddebito, int? GiornoPagamento, string? NoteStudio);
@@ -344,10 +345,10 @@ public sealed class ProfiloAzienda : Entity
     public void ImpostaDatiSubentro(DatiSubentro d)
     {
         if (!Subentro) throw new DomainException("L'azienda non arriva da un altro consulente.");
-        ConsulentePrecedente = Guard.NotEmpty(d.ConsulentePrecedente, "Consulente precedente");
+        ConsulentePrecedente = Guard.Facoltativo(d.ConsulentePrecedente);
         ContattiPrecedente = Guard.Facoltativo(d.ContattiPrecedente);
         DataSubentro = d.DataSubentro;
-        if (d.UltimoMeseElaborato is { } m && m > d.DataSubentro) throw new DomainException("L'ultimo mese elaborato dal consulente precedente è dopo la data del cambio.");
+        if (d.UltimoMeseElaborato is { } m && d.DataSubentro is { } data && m > data) throw new DomainException("L'ultimo mese elaborato dal consulente precedente è dopo la data del cambio.");
         UltimoMeseElaborato = d.UltimoMeseElaborato is { } u ? new DateOnly(u.Year, u.Month, 1) : null;
         Avanza(PassoSubentro);
     }
@@ -361,7 +362,6 @@ public sealed class ProfiloAzienda : Entity
         if (LegaleCodiceFiscale is null) m.Add("legale rappresentante");
         if (MatricolaInps is null && !SenzaContratti) m.Add("contratto e posizioni INPS/INAIL");
         if (Passo <= 5 && CompletatoIl is null) m.Add("paghe");
-        if (Subentro && DataSubentro is null) m.Add("cambio consulente");
         return m;
     }
 
