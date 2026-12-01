@@ -5,18 +5,34 @@
     var testo = CL.Domain.Organizzazione.Team.TestoSu(Model.Colore); // bianco o scuro, leggibile sul colore del team
     var linkScheda = Model.DipendenteId is { } id && !Utente.IsDipendente ? Url.Action("Dettaglio", "Dipendenti", new { id }) : null;
 }
-<li>
+@* Un team accoglie le persone trascinate (data-team-zona: vuoto = "Senza team"); il badge "Nuovo team" non è un team. *@
+<li data-team-zona="@(Model.Tipo == "team" ? Model.TeamId?.ToString() ?? "" : null)">
     @switch (Model.Tipo)
     {
+        case "nuovo-team":
+            <button type="button" class="org-team org-nuovo-team" data-bs-toggle="modal" data-bs-target="#modaleNuovoTeam">
+                <i class="ri-add-line" aria-hidden="true"></i> <span>Nuovo team</span>
+            </button>
+            break;
         case "azienda":
-            <div class="org-azienda">
-                @if (ViewData["LogoAzienda"] is string logo) { <img src="@logo" alt="" class="logo-azienda" /> }
-                else { <span class="org-avatar" style="--colore-team:#512D38" aria-hidden="true">@Model.Iniziali</span> }
-                <div>
-                    <div class="org-nome">@Model.Titolo</div>
+            @* Con il logo basta il logo (che contiene già il nome) e sotto il numero di persone; senza, iniziali e ragione sociale. *@
+            if (ViewData["LogoAzienda"] is string logo)
+            {
+                <div class="org-azienda org-azienda-logo">
+                    <img src="@logo" alt="@Model.Titolo" class="logo-azienda" />
                     <div class="org-ruolo">@Model.Sottotitolo</div>
                 </div>
-            </div>
+            }
+            else
+            {
+                <div class="org-azienda">
+                    <span class="org-avatar" style="--colore-team:#512D38" aria-hidden="true">@Model.Iniziali</span>
+                    <div>
+                        <div class="org-nome">@Model.Titolo</div>
+                        <div class="org-ruolo">@Model.Sottotitolo</div>
+                    </div>
+                </div>
+            }
             break;
         case "team":
             @* Il badge del team apre la sua pagina con i dati in modifica ("Senza team" non è un team vero). *@
@@ -38,8 +54,10 @@
             }
             break;
         default:
+            @* Le persone del proprio team si trascinano su un altro team (le card "di riferimento" sono copie: non si spostano). *@
             <a class="org-persona @(Model.Riferimento ? "org-riferimento" : "")" style="--colore-team:@Model.Colore"
                href="@(linkScheda ?? "#")" tabindex="@(linkScheda is null ? "-1" : "0")"
+               draggable="@(Model.Riferimento || Model.DipendenteId is null ? "false" : "true")" data-sposta="@(Model.Riferimento ? null : Model.DipendenteId)"
                title="@(Model.Riferimento ? "Responsabile del team (fa parte di un altro team)" : null)">
                 @if (Model.Conteggio is { } n)
                 {

@@ -137,6 +137,27 @@ public sealed class TeamController(AppDbContext db, UtenteCorrente utente, Servi
         return RedirectToAction(nameof(Dettaglio), new { id = teamId });
     }
 
+    /// <summary>
+    /// Sposta una persona in un altro team trascinandola nell'organigramma (senza team = toglie il team); posizione e
+    /// responsabile diretto restano. Risponde con il messaggio, che compare anche dopo il ricaricamento della pagina.
+    /// </summary>
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Sposta(Guid dipendenteId, Guid? teamId)
+    {
+        var dip = await utente.Filtra(db.Dipendenti).FirstOrDefaultAsync(d => d.Id == dipendenteId);
+        if (dip is null) return NotFound();
+        var team = teamId is { } tid ? await db.Team.FirstOrDefaultAsync(t => t.Id == tid && t.AziendaId == dip.AziendaId) : null;
+        if (teamId is not null && team is null) return NotFound();
+        if (dip.TeamId == team?.Id) return Ok();
+        var resp = dip.ResponsabileId is { } r ? await db.Dipendenti.FirstOrDefaultAsync(x => x.Id == r) : null;
+        try { dip.ImpostaOrganizzazione(team, dip.Posizione, resp); }
+        catch (DomainException ex) { return BadRequest(ex.Message); }
+        await db.SaveChangesAsync();
+        var messaggio = team is null ? $"{dip.NomeCompleto} ora è senza team." : $"{dip.NomeCompleto} spostato nel team {team.Nome}.";
+        Conferma(messaggio);
+        return Ok(messaggio);
+    }
+
     /// <summary>Albero grafico dell'azienda.</summary>
     public Task<IActionResult> Organigramma(Guid? aziendaId) => Pagina(aziendaId, "Organigramma");
 
@@ -153,7 +174,7 @@ public sealed class TeamController(AppDbContext db, UtenteCorrente utente, Servi
         var approvatori = await organigramma.ApprovatoriAsync(id.Value);
         var dipendenti = (await db.Dipendenti.AsNoTracking().Where(d => d.AziendaId == id).OrderBy(d => d.Cognome).ThenBy(d => d.Nome).ToListAsync())
             .Where(d => d.InForzaIl(oggi) || d.TeamId is not null)
-            .Select(d => new MembroTeam(d.Id, d.NomeCompleto, d.Posizione, d.TeamId, d.ResponsabileId, approvatori.GetValueOrDefault(d.Id), d.InForzaIl(oggi),
+            .Select(d => new MembroTeam(d.Id, d.NomeCompleto, d.MansioneIl(oggi), d.TeamId, d.ResponsabileId, approvatori.GetValueOrDefault(d.Id), d.InForzaIl(oggi),
                 d.FotoChiave is not null, d.Segnaposto, ServizioUfficio.LavoraADistanza(d, oggi)))
             .ToList();
 
@@ -165,7 +186,8 @@ public sealed class TeamController(AppDbContext db, UtenteCorrente utente, Servi
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> Salva(Guid aziendaId, Guid? id, string? nome, Guid? padreId, Guid? responsabileId, string? colore, string? emoji)
+    public async Task<IActionResult> Salva(Guid aziendaId, Guid? id, string? nome, Guid? padreId, Guid? responsabileId, string? colore, string? emoji,
+        string? ritorno = null)
     {
         var az = Azienda(aziendaId);
         if (az is null || !await db.Aziende.AnyAsync(a => a.Id == az)) return NotFound();
@@ -196,9 +218,15 @@ public sealed class TeamController(AppDbContext db, UtenteCorrente utente, Servi
         catch (DomainException ex)
         {
             Errore(ex.Message);
+            if (Url.IsLocalUrl(ritorno)) return LocalRedirect(ritorno); // creato dall'organigramma: si torna lì
             return id is { } tornaA ? RedirectToAction(nameof(Dettaglio), new { id = tornaA, modifica = true }) : Torna(az.Value);
         }
         await db.SaveChangesAsync();
+        if (Url.IsLocalUrl(ritorno))
+        {
+            Conferma(id is null ? $"Team \"{team.Nome}\" creato: trascina le persone sul suo badge per aggiungerle." : "Team aggiornato.");
+            return LocalRedirect(ritorno);
+        }
         Conferma(id is null ? $"Team \"{team.Nome}\" creato: aggiungi i membri." : "Team aggiornato.");
         return RedirectToAction(nameof(Dettaglio), new { id = team.Id });
     }

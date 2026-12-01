@@ -665,6 +665,57 @@
             </div>
         </section>
 
+        @* Contribuzione INPS: chi ha il primo contributo dopo il 1995 ha il massimale contributivo annuo. *@
+        <section class="card radius-15 p-3 p-md-4 mb-3 sezione-profilo card-contribuzione" aria-labelledby="titoloContribuzione">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <h3 class="titolo-sezione-profilo mb-0" id="titoloContribuzione">Contribuzione INPS</h3>
+                <button type="button" class="btn btn-outline-primary btn-sm apri-contribuzione" data-bs-toggle="collapse" data-bs-target="#moduloContribuzione"
+                        aria-expanded="false" aria-controls="moduloContribuzione">Modifica <i class="ri-pencil-line" aria-hidden="true"></i></button>
+            </div>
+            <dl class="valori-profilo mt-3 mb-0">
+                <div><dt>Primo contributo dopo il 1995</dt><dd>@(d.ContributiDal1996 switch { true => "Sì", false => "No", _ => $"Non indicato (stima dall'età: {(d.SoggettoMassimale ? "sì" : "no")})" })</dd></div>
+                <div><dt>Massimale contributivo annuo</dt><dd>@(d.SoggettoMassimale ? "Si applica: oltre il tetto annuo non si versano contributi" : "Non si applica")</dd></div>
+                <div><dt>Esonero contributivo</dt><dd>@(d.Esonero is { } es ? $"{CL.Domain.Paghe.Normativa.Esoneri.Descrizione(es)} dal {d.EsoneroDal:dd/MM/yyyy}{(d.EsoneroAl is { } esAl ? $" al {esAl:dd/MM/yyyy}" : "")}" : "Nessuno")</dd></div>
+            </dl>
+            <div class="collapse" id="moduloContribuzione">
+                <form asp-action="SalvaContribuzione" asp-route-id="@d.Id" method="post" class="border-top pt-3 mt-3">
+                    <div class="row g-3 align-items-end">
+                        <div class="col-md-8">
+                            <label for="dal1996" class="form-label">Primo contributo previdenziale dopo il 31/12/1995</label>
+                            <select id="dal1996" name="dal1996" class="form-select">
+                                <option value="" selected="@(d.ContributiDal1996 is null)">Non indicato: stima dall'età</option>
+                                <option value="si" selected="@(d.ContributiDal1996 == true)">Sì (sistema contributivo: si applica il massimale)</option>
+                                <option value="no" selected="@(d.ContributiDal1996 == false)">No (contributi già prima del 1996)</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="esonero" class="form-label">Esonero contributivo</label>
+                            <select id="esonero" name="esonero" class="form-select">
+                                <option value="" selected="@(d.Esonero is null)">Nessuno</option>
+                                @foreach (var es in Enum.GetValues<CL.Domain.Paghe.Normativa.TipoEsonero>())
+                                {
+                                    <option value="@es" selected="@(d.Esonero == es)">@CL.Domain.Paghe.Normativa.Esoneri.Descrizione(es)</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label for="esoneroDal" class="form-label">Dal</label>
+                            <input id="esoneroDal" name="esoneroDal" type="date" class="form-control" value="@d.EsoneroDal?.ToString("yyyy-MM-dd")" />
+                        </div>
+                        <div class="col-6 col-md-3">
+                            <label for="esoneroAl" class="form-label">Al <span class="text-body-secondary">(facoltativo)</span></label>
+                            <input id="esoneroAl" name="esoneroAl" type="date" class="form-control" value="@d.EsoneroAl?.ToString("yyyy-MM-dd")" />
+                        </div>
+                        <p class="small text-body-secondary mb-0">Senza data di fine vale la durata dell'esonero (24 mesi per i bonus, 36 per gli under 30). Il tetto mensile si riduce col part-time.</p>
+                        <div class="col-12 d-flex gap-2 justify-content-end">
+                            <button type="button" class="btn btn-outline-secondary" data-bs-toggle="collapse" data-bs-target="#moduloContribuzione">Annulla</button>
+                            <button type="submit" class="btn btn-primary">Salva</button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </section>
+
         @if (mostraProgressivi)
         {
             @* Progressivi al cambio consulente, dall'ultimo cedolino elaborato dal consulente precedente: campi chiusi nel pulsante. *@

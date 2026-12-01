@@ -10,6 +10,7 @@
 }
 <form asp-action="Salva" method="post" class="row g-2 align-items-end form-team">
     <input type="hidden" name="aziendaId" value="@vm.AziendaId" />
+    @if (ViewData["RitornoTeam"] is string ritorno) { <input type="hidden" name="ritorno" value="@ritorno" /> }
     @if (team is not null) { <input type="hidden" name="id" value="@team.Id" /> }
     <div class="col-md-4">
         <label class="form-label small" for="nome-@chiave">Nome del team</label>

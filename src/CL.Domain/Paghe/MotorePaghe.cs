@@ -102,7 +102,8 @@ public static class MotorePaghe
             var b = A(c.QuotaOraria * (1 + ccnl.Maggiorazioni.StraordinarioFestivo / 100m));
             Competenza(c, CodiciVoce.StraordinarioFestivo, $"Straordinario festivo +{ccnl.Maggiorazioni.StraordinarioFestivo:0.##}%", A(b * v.OreStraordinarioFestivo), v.OreStraordinarioFestivo, "ore", b);
         }
-        if (v.Premi > 0) Competenza(c, CodiciVoce.Premi, "Premi e gratifiche", A(v.Premi));
+        if (v.MaggiorazioniNotturneTurno > 0) Competenza(c, CodiciVoce.MaggiorazioniNotturne, "Maggiorazioni notturne, festive e di turno", A(v.MaggiorazioniNotturneTurno));
+        if (v.Premi > 0) Competenza(c, CodiciVoce.Premi, v.PremiDiRisultato ? "Premio di risultato" : "Premi e gratifiche", A(v.Premi));
 
         if (ccnl.ElementoPerequativoAnnuo > 0 && r.Mese == ccnl.MeseElementoPerequativo)
         {
@@ -154,6 +155,7 @@ public static class MotorePaghe
             c.Avvisi.Add($"Imponibile sotto il minimale contributivo ({minimale:N0} €): i contributi si calcolano sul minimale.");
             imponibile = minimale;
         }
+        imponibile = Massimale(c, r, imponibile, parametri);
         c.ImponibileInps = imponibile;
         var contributiDip = A(imponibile * aliquote.Dipendente / 100m);
         Trattenuta(c, CodiciVoce.ContributiInps, $"Contributi INPS a carico del dipendente {aliquote.Dipendente:0.00}%", contributiDip, imponibile, "€", aliquote.Dipendente);
@@ -162,11 +164,15 @@ public static class MotorePaghe
         c.ContributiDipendente = contributiDip + aggiuntivo;
         foreach (var comp in aliquote.Componenti.Where(x => x.Datore != 0))
             c.OneriDatore.Add(new OnereDatore(comp.Voce, imponibile, comp.Datore, A(imponibile * comp.Datore / 100m)));
+        Esonero(c, r, aliquote);
 
         ContributiContrattuali(c, r, retribuzioneOrdinaria, frazione);
 
         // ── TFR ──
         Tfr(c, r, retribuzioneOrdinaria, parametri);
+
+        // ── Tassazioni agevolate (imposte sostitutive) ──
+        TassazioniAgevolate(c, r, A(AumentoRinnovo(rap, r.PrimoGiorno) * frazione));
 
         // ── IRPEF ──
         c.Fisco = Irpef(c, r);
@@ -211,10 +217,57 @@ public static class MotorePaghe
         var inps = coperturaInps ? A(q * (g420 * 0.50m + g21 * 0.6667m)) : 0;
         var spettante = A(q * (g13 * t.GiorniCarenza + g420 * t.Dal4Al20 + g21 * t.Dal21) / 100m);
         var azienda = Math.Max(0, spettante - inps);
-        Trattenuta(c, CodiciVoce.AssenzaMalattia, "Assenza per malattia", A(q * giorni), giorni, "gg", q, competenzaNegativa: true);
-        if (inps > 0) Competenza(c, CodiciVoce.MalattiaInps, "Indennità di malattia a carico INPS", inps, giorni - g13, "gg", imp: Imponibilita.SoloFiscale);
-        if (azienda > 0) Competenza(c, CodiciVoce.MalattiaAzienda, "Malattia a carico azienda (carenza e integrazione)", azienda, giorni, "gg");
+        // In busta le quantità sono le ore comunicate (non i giorni ricavati), con la paga oraria equivalente come base.
+        var baseOraria = A(q / rap.OreGiornaliere);
+        var oreInps = Math.Round((giorni - g13) * rap.OreGiornaliere, 2);
+        Trattenuta(c, CodiciVoce.AssenzaMalattia, "Assenza per malattia", A(q * giorni), ore, "ore", baseOraria, competenzaNegativa: true);
+        if (inps > 0) Competenza(c, CodiciVoce.MalattiaInps, "Indennità di malattia a carico INPS", inps, oreInps, "ore", imp: Imponibilita.SoloFiscale);
+        if (azienda > 0) Competenza(c, CodiciVoce.MalattiaAzienda, "Malattia a carico azienda (carenza e integrazione)", azienda, ore, "ore");
         if (inps > 0) c.Avvisi.Add("Indennità di malattia INPS anticipata dall'azienda: si recupera nella denuncia UniEmens. Calcolo con un solo evento iniziato nel mese.");
+    }
+
+    /// <summary>
+    /// Massimale contributivo annuo (art. 2 c. 18 L. 335/1995) per chi ha il primo contributo dopo il 1995: oltre il tetto,
+    /// cumulato da gennaio, non si versano contributi (né del dipendente né dell'azienda).
+    /// </summary>
+    private static decimal Massimale(Cedolino c, RichiestaCedolino r, decimal imponibile, ParametriInps p)
+    {
+        if (!r.Rapporto.SoggettoMassimale) return imponibile;
+        var residuo = Math.Max(0, p.Massimale - r.Progressivi.ImponibileInps);
+        if (imponibile <= residuo) return imponibile;
+        c.Avvisi.Add($"Raggiunto il massimale contributivo annuo ({p.Massimale:N0} €): contributi solo su {residuo:N0} € di questo mese.");
+        return residuo;
+    }
+
+    /// <summary>
+    /// Esonero contributivo: percentuale dei contributi esonerabili, fino al tetto mensile. Il tetto si riduce col part-time
+    /// e a 1/31 per giorno nei mesi coperti solo in parte, ed è condiviso con tredicesima e quattordicesima dello stesso mese.
+    /// L'esonero sulla quota del dipendente aumenta il netto ed è imponibile IRPEF.
+    /// </summary>
+    private static void Esonero(Cedolino c, RichiestaCedolino r, AliquoteInps aliquote)
+    {
+        if (r.Rapporto.Esonero is not { } e || c.ImponibileInps <= 0) return;
+        var regola = Esoneri.Regola(e.Tipo, r.Anno);
+        var dal = Max(Max(e.Dal, r.Rapporto.DataInizio), r.PrimoGiorno);
+        var al = Min(Min(e.Fine(r.Anno), r.Rapporto.DataFine ?? r.UltimoGiorno), r.UltimoGiorno);
+        if (al < dal) return;
+        var giorni = al.DayNumber - dal.DayNumber + 1;
+        var tetto = (giorni >= DateTime.DaysInMonth(r.Anno, r.Mese) ? regola.TettoMensile : A(regola.TettoMensile / 31m * giorni)) * r.Rapporto.FattorePartTime;
+        var giaUsato = r.Progressivi.MeseEsonero == r.Mese ? r.Progressivi.EsoneroNelMese : 0;
+        var disponibile = Math.Max(0, A(tetto) - giaUsato);
+        var aliquota = regola.QuotaDipendente ? Esoneri.AliquotaIvsDipendente(aliquote) : Esoneri.AliquotaEsonerabileDatore(aliquote);
+        var esonerabile = A(c.ImponibileInps * aliquota / 100m * regola.Percentuale / 100m);
+        var esonero = Math.Min(esonerabile, disponibile);
+        if (esonero <= 0) return;
+        if (esonero < esonerabile) c.Avvisi.Add($"{regola.Nome}: raggiunto il tetto del mese ({A(tetto):N2} €).");
+        c.Esonero = esonero;
+        if (regola.QuotaDipendente)
+        {
+            c.ContributiDipendente -= esonero;
+            Competenza(c, CodiciVoce.EsoneroDipendente, regola.Nome, esonero, c.ImponibileInps, "€", imp: Imponibilita.Esente);
+        }
+        else
+            c.OneriDatore.Add(new OnereDatore(regola.Nome, esonerabile, -regola.Percentuale, -esonero));
     }
 
     private static decimal ContributoAggiuntivo(RichiestaCedolino r, decimal imponibile, ParametriInps p)
@@ -264,13 +317,74 @@ public static class MotorePaghe
             : r.Azienda.NumeroDipendenti >= 50 ? "Fondo di Tesoreria INPS" : "Azienda";
     }
 
+    // ───────────────────────── Tassazioni agevolate ─────────────────────────
+
+    /// <summary>Aumento mensile dei minimi dovuto all'ultimo rinnovo del CCNL (minimi alla data meno quelli del giorno prima della decorrenza).</summary>
+    private static decimal AumentoRinnovo(DatiRapporto rap, DateOnly data)
+    {
+        if (rap.Ccnl.DecorrenzaRinnovo is not { } d || data < d) return 0;
+        var prima = rap.Ccnl.Minimi(rap.Livello, d.AddDays(-1)).Totale;
+        return A(Math.Max(0, rap.Ccnl.Minimi(rap.Livello, data).Totale - prima) * rap.FattorePartTime);
+    }
+
+    /// <summary>
+    /// Imposte sostitutive della L. 199/2025 e dei premi di risultato: le somme agevolate, al netto dei contributi del
+    /// dipendente, escono dall'imponibile IRPEF (e quindi dalle addizionali) e pagano l'aliquota agevolata.
+    /// </summary>
+    private static void TassazioniAgevolate(Cedolino c, RichiestaCedolino r, decimal aumentoRinnovo)
+    {
+        if (Normativa.TassazioniAgevolate.Parametri(r.Anno) is not { } par) return;
+        var notturni = c.Competenze.Where(x => x.Codice is CodiciVoce.StraordinarioFestivo or CodiciVoce.MaggiorazioniNotturne).Sum(x => x.Importo);
+        var premi = r.Voci.PremiDiRisultato ? c.Competenze.Where(x => x.Codice == CodiciVoce.Premi).Sum(x => x.Importo) : 0;
+        if (par.Rinnovi is null) aumentoRinnovo = 0;
+        if (par.NotturniFestivi is null) notturni = 0;
+        if (par.Premi is null) premi = 0;
+        if (aumentoRinnovo <= 0 && notturni <= 0 && premi <= 0) return;
+        if (r.Fisco.RinunciaAgevolazioni)
+        {
+            c.Avvisi.Add("Il dipendente ha rinunciato alle tassazioni agevolate: aumenti da rinnovo, maggiorazioni e premi a tassazione ordinaria.");
+            return;
+        }
+        if (r.Fisco.RedditoLavoroAnnoPrecedente is not { } reddito)
+        {
+            c.Avvisi.Add($"Reddito di lavoro dipendente {r.Anno - 1} non noto: tassazioni agevolate non applicate. Indicalo nella schermata.");
+            return;
+        }
+        // Quota di contributi del dipendente sulla retribuzione imponibile: la base dell'imposta sostitutiva è al netto.
+        var quotaContributi = c.ImponibileInps > 0 ? c.ContributiDipendente / c.ImponibileInps : 0;
+
+        decimal Applica(Agevolazione? a, string codice, string cosa, decimal lordo, decimal usatoAnno)
+        {
+            if (a is null || lordo <= 0) return 0;
+            if (reddito > a.SogliaReddito)
+            {
+                c.Avvisi.Add($"Tassazione agevolata {cosa} non spettante: reddito {r.Anno - 1} oltre {a.SogliaReddito:N0} €.");
+                return 0;
+            }
+            var quota = a.Tetto is { } t ? Math.Min(lordo, Math.Max(0, t - usatoAnno)) : lordo;
+            if (quota < lordo) c.Avvisi.Add($"Tassazione agevolata {cosa}: raggiunto il limite annuo di {a.Tetto:N0} €, la parte eccedente è tassata normalmente.");
+            if (quota <= 0) return 0;
+            var netto = A(quota * (1 - quotaContributi));
+            var imposta = A(netto * a.Aliquota / 100m);
+            c.ImponibileAgevolato += netto;
+            c.ImpostaSostitutiva += imposta;
+            if (imposta > 0) Trattenuta(c, codice, $"Imposta sostitutiva {a.Aliquota:0.##}% {cosa}", imposta, netto, "€", a.Aliquota);
+            return quota;
+        }
+
+        Applica(par.Rinnovi, CodiciVoce.SostitutivaRinnovi, "sugli aumenti da rinnovo CCNL", aumentoRinnovo, 0);
+        c.NotturniFestiviAgevolati = Applica(par.NotturniFestivi, CodiciVoce.SostitutivaNotturniFestivi, "su lavoro festivo, notturno e a turni",
+            notturni, r.Progressivi.NotturniFestiviAgevolati);
+        c.PremiAgevolati = Applica(par.Premi, CodiciVoce.SostitutivaPremi, "sul premio di risultato", premi, r.Progressivi.PremiAgevolati);
+    }
+
     // ───────────────────────── IRPEF ─────────────────────────
 
     private static CalcoloFiscale Irpef(Cedolino c, RichiestaCedolino r)
     {
         // Le assenze sono competenze negative: la somma le comprende già.
         var imponibile = A(c.Competenze.Where(v => v.Imponibilita != Imponibilita.Esente).Sum(v => v.Importo)
-                           - c.ContributiDipendente - c.OneriDeducibili);
+                           - c.ContributiDipendente - c.OneriDeducibili - c.ImponibileAgevolato);
         imponibile = Math.Max(0, imponibile);
         var reddito = RedditoPresunto(r, c, imponibile);
         var giorni = c.GiorniRapporto;
@@ -366,7 +480,7 @@ public static class MotorePaghe
         // Addizionali dell'anno, trattenute nel corso dell'anno successivo; non dovute se l'IRPEF netta è zero.
         if (dovuta > 0)
         {
-            if (r.Fisco.RegioneResidenza is { } reg) c.AddizionaleRegionaleAnno = AddizionaliRegionali.Calcola(reg, reddito, r.Anno);
+            if (r.Fisco.RegioneResidenza is { } reg) c.AddizionaleRegionaleAnno = AddizionaliRegionali.Calcola(reg, reddito, r.Anno, r.Fisco.Familiari);
             if (r.Fisco.Comune is { } com) c.AddizionaleComunaleAnno = com.Calcola(reddito);
         }
         else { c.AddizionaleRegionaleAnno = 0; c.AddizionaleComunaleAnno = 0; }
@@ -418,7 +532,7 @@ public static class MotorePaghe
 
         var parametri = Inps.Parametri(r.Anno);
         var aliquote = Inps.Aliquote(rap.Ccnl.Settore, r.Azienda.NumeroDipendenti, rap.Qualifica, rap.TempoDeterminato, AnnoApprendistato(rap, r.PrimoGiorno));
-        c.ImponibileInps = Math.Round(importo, 0, MidpointRounding.AwayFromZero);
+        c.ImponibileInps = Massimale(c, r, Math.Round(importo, 0, MidpointRounding.AwayFromZero), parametri);
         var dip = A(c.ImponibileInps * aliquote.Dipendente / 100m);
         Trattenuta(c, CodiciVoce.ContributiInps, $"Contributi INPS a carico del dipendente {aliquote.Dipendente:0.00}%", dip, c.ImponibileInps, "€", aliquote.Dipendente);
         var fasciaAnnua = parametri.PrimaFasciaAnnua;
@@ -427,10 +541,12 @@ public static class MotorePaghe
         c.ContributiDipendente = dip + aggiuntivo;
         foreach (var comp in aliquote.Componenti.Where(x => x.Datore != 0))
             c.OneriDatore.Add(new OnereDatore(comp.Voce, c.ImponibileInps, comp.Datore, A(c.ImponibileInps * comp.Datore / 100m)));
+        Esonero(c, r, aliquote);
 
         // IRPEF sulla sola mensilità con gli scaglioni annui ragguagliati a mese, senza detrazioni (art. 23 c. 2 lett. b DPR 600/1973):
         // le detrazioni si danno nei mesi ordinari e tutto si sistema al conguaglio.
-        var imponibile = Math.Max(0, A(importo - c.ContributiDipendente));
+        TassazioniAgevolate(c, r, A(AumentoRinnovo(rap, riferimento) * mesi / 12m));
+        var imponibile = Math.Max(0, A(importo - c.ContributiDipendente - c.ImponibileAgevolato));
         var imposta = Normativa.Irpef.Imposta(imponibile, Normativa.Irpef.Scaglioni(r.Anno), 12);
         c.Fisco = new CalcoloFiscale { Imponibile = imponibile, ImpostaLorda = imposta, RedditoAnnuoPresunto = 0 };
         c.ImponibileFiscaleMese = imponibile;
@@ -468,6 +584,12 @@ public static class MotorePaghe
             AddizionaliTrattenute = p.AddizionaliTrattenute + c.AddizionaleRegionale + c.AddizionaleComunale,
             Netto = p.Netto + c.Netto,
             Lordo = p.Lordo + c.Lordo,
+            ImpostaSostitutiva = p.ImpostaSostitutiva + c.ImpostaSostitutiva,
+            NotturniFestiviAgevolati = p.NotturniFestiviAgevolati + c.NotturniFestiviAgevolati,
+            PremiAgevolati = p.PremiAgevolati + c.PremiAgevolati,
+            MeseEsonero = c.Mese,
+            EsoneroNelMese = (p.MeseEsonero == c.Mese ? p.EsoneroNelMese : 0) + c.Esonero,
+            Esonero = p.Esonero + c.Esonero,
         };
     }
 

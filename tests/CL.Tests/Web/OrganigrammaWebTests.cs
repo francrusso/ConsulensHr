@@ -203,6 +203,12 @@ public sealed class OrganigrammaWebTests : IDisposable
         Assert.Contains("href=\"/Team/Organigramma\"", gestione);
         var html = WebUtility.HtmlDecode(await hr.GetStringAsync("/Team/Organigramma"));
         Assert.Contains("class=\"organigramma\"", html);
+        Assert.Contains("org-nome\">Acme S.r.l.", html); // senza logo: ragione sociale
+        await _app.ConDb(async db => { (await db.Aziende.SingleAsync(a => a.Id == _azienda)).ImpostaLogo("loghi/acme.png"); return await db.SaveChangesAsync(); });
+        var conLogo = WebUtility.HtmlDecode(await hr.GetStringAsync("/Team/Organigramma"));
+        Assert.Contains("org-azienda-logo", conLogo); // con il logo: solo il logo e il numero di persone
+        Assert.DoesNotContain("org-nome\">Acme S.r.l.", conLogo);
+        await _app.ConDb(async db => { (await db.Aziende.SingleAsync(a => a.Id == _azienda)).RimuoviLogo(); return await db.SaveChangesAsync(); });
         Assert.Matches(@"<a class=""org-team org-team-link[^""]*""[^>]*href=""/Team/Dettaglio/[0-9a-f-]{36}\?modifica=[Tt]rue""", html); // il team apre la modifica
         Assert.Contains("--colore-team:#8CC98A", html);
         Assert.Contains("🛒", html);
@@ -266,5 +272,47 @@ public sealed class OrganigrammaWebTests : IDisposable
         var html = WebUtility.HtmlDecode(await hr.GetStringAsync("/Team"));
         Assert.Matches(@"data-label=""In presenza"">[\s\S]*?<span class=""numero-membri"">2</span>", html);
         Assert.Matches(@"data-label=""Da remoto"">[\s\S]*?title=""Verdi Anna""[\s\S]*?<span class=""numero-membri"">1</span>", html);
+    }
+
+    [Fact]
+    public async Task Dall_organigramma_si_crea_un_team_e_si_spostano_le_persone()
+    {
+        await Dati();
+        await _app.CreaUtente("hr@acme.test", Ruoli.Azienda, _azienda);
+        var hr = _app.CreateClient();
+        await hr.Accedi("hr@acme.test");
+
+        var html = WebUtility.HtmlDecode(await hr.GetStringAsync("/Team/Organigramma"));
+        Assert.Contains("org-nuovo-team", html); // badge "Nuovo team"
+        Assert.Contains($"data-sposta=\"{_rossi}\"", html); // card trascinabili
+
+        // Nuovo team dal modulo dell'organigramma: si torna all'organigramma.
+        var r = await hr.InviaForm("/Team/Organigramma", "/Team/Salva",
+            new() { ["aziendaId"] = _azienda.ToString(), ["nome"] = "Logistica", ["ritorno"] = "/Team/Organigramma" });
+        Assert.Equal("/Team/Organigramma", r.RequestMessage!.RequestUri!.AbsolutePath);
+        Assert.Contains("Team \"Logistica\" creato", await Testo(r));
+        var logistica = await _app.ConDb(db => db.Team.SingleAsync(t => t.Nome == "Logistica"));
+
+        // Trascinata sul team: Rossi entra in Logistica; su "Senza team" lo lascia.
+        Task<HttpResponseMessage> Sposta(Guid? team) => hr.InviaForm("/Team/Organigramma", "/Team/Sposta",
+            team is { } t ? new() { ["dipendenteId"] = _rossi.ToString(), ["teamId"] = t.ToString() } : new() { ["dipendenteId"] = _rossi.ToString() });
+        Assert.True((await Sposta(logistica.Id)).IsSuccessStatusCode);
+        Assert.Equal(logistica.Id, await _app.ConDb(db => db.Dipendenti.Where(d => d.Id == _rossi).Select(d => d.TeamId).SingleAsync()));
+        var dopo = WebUtility.HtmlDecode(await hr.GetStringAsync("/Team/Organigramma"));
+        Assert.Contains("spostato nel team Logistica", dopo);
+        Assert.Contains("data-team-zona=\"\"", dopo); // "Senza team" resta come destinazione anche se ora è vuoto
+        Assert.True((await Sposta(null)).IsSuccessStatusCode);
+        Assert.Null(await _app.ConDb(db => db.Dipendenti.Where(d => d.Id == _rossi).Select(d => d.TeamId).SingleAsync()));
+
+        // Un team di un'altra azienda non si usa.
+        var altro = await _app.ConDb(async db =>
+        {
+            var b = new Azienda("Beta S.r.l.", PartitaIva.Parse("12345678903"));
+            var t = new CL.Domain.Organizzazione.Team(b.Id, "Estranei");
+            db.AddRange(b, t);
+            await db.SaveChangesAsync();
+            return t.Id;
+        });
+        Assert.Equal(HttpStatusCode.NotFound, (await Sposta(altro)).StatusCode);
     }
 }

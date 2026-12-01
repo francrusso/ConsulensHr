@@ -13,7 +13,7 @@ using Microsoft.EntityFrameworkCore;
 namespace CL.Web.Controllers;
 
 /// <summary>
-/// Tutti i campi della schermata del cedolino: la pagina, l'anteprima e il riepilogo leggono gli stessi parametri,
+/// Tutti i campi della schermata del cedolino: la pagina, l'anteprima e il PDF leggono gli stessi parametri,
 /// così l'anteprima si aggiorna ricaricandola con i valori del modulo.
 /// </summary>
 public sealed class CalcoloCedolinoForm
@@ -30,6 +30,9 @@ public sealed class CalcoloCedolinoForm
     public decimal? RedditoAnnuoPresunto { get; set; }
     public decimal? AddizionaleRegionale { get; set; }
     public decimal? AddizionaleComunale { get; set; }
+    public decimal? RedditoAnnoPrecedente { get; set; }
+    public bool RinunciaAgevolazioni { get; set; }
+    public bool PremiDiRisultato { get; set; }
 
     /// <summary>Il consulente ha toccato le variabili del mese: vincono su quelle comunicate dall'azienda.</summary>
     public bool VariabiliModificate { get; set; }
@@ -41,6 +44,7 @@ public sealed class CalcoloCedolinoForm
     public decimal? Premi { get; set; }
     public decimal? Rimborsi { get; set; }
     public decimal? Anticipi { get; set; }
+    public decimal? MaggiorazioniNotturne { get; set; }
 
     public static IEnumerable<SelectListItem> Qualifiche =>
         Enum.GetValues<Qualifica>().Select(q => new SelectListItem(q.ToString(), q.ToString()));
@@ -53,9 +57,12 @@ public sealed class CalcoloCedolinoForm
         RedditoAnnuoPresunto = RedditoAnnuoPresunto,
         AddizionaleRegionalePrecedente = AddizionaleRegionale,
         AddizionaleComunalePrecedente = AddizionaleComunale,
+        RedditoAnnoPrecedente = RedditoAnnoPrecedente,
+        RinunciaAgevolazioni = RinunciaAgevolazioni,
+        PremiDiRisultato = PremiDiRisultato,
         Variabili = VariabiliModificate
             ? new VariabiliMese(OreStraordinario ?? 0, OreStraordinarioFestivo ?? 0, OreNonRetribuite ?? 0, OreMalattia ?? 0,
-                BuoniPasto ?? 0, Premi ?? 0, Rimborsi ?? 0, Anticipi ?? 0)
+                BuoniPasto ?? 0, Premi ?? 0, Rimborsi ?? 0, Anticipi ?? 0, MaggiorazioniNotturne ?? 0)
             : null,
     };
 
@@ -65,7 +72,8 @@ public sealed class CalcoloCedolinoForm
         var v = e.Variabili;
         OreStraordinario ??= v.OreStraordinario; OreStraordinarioFestivo ??= v.OreStraordinarioFestivo;
         OreNonRetribuite ??= v.OreNonRetribuite; OreMalattia ??= v.OreMalattia; BuoniPasto ??= v.BuoniPasto;
-        Premi ??= v.Premi; Rimborsi ??= v.Rimborsi; Anticipi ??= v.Anticipi;
+        Premi ??= v.Premi; Rimborsi ??= v.Rimborsi; Anticipi ??= v.Anticipi; MaggiorazioniNotturne ??= v.MaggiorazioniNotturne;
+        RedditoAnnoPrecedente ??= e.Fisco.RedditoLavoroAnnoPrecedente;
         AddizionaleRegionale ??= e.AddizionaleRegionalePrecedente;
         AddizionaleComunale ??= e.AddizionaleComunalePrecedente;
         Qualifica ??= e.Rapporto.Qualifica;
@@ -135,17 +143,17 @@ public sealed class CedoliniController(AppDbContext db, ServizioPaghe paghe, Ser
         var h = esito.Intestazione;
         if (await db.BustePaga.AnyAsync(b => b.DipendenteId == h.DipendenteId && b.Anno == c.Anno && b.Mese == c.Mese && b.Tipo == c.Tipo))
         {
-            Errore($"Esiste già un cedolino {c.Tipo.Descrizione().ToLower()} di {ServizioBustePaga.NomeMese(c.Mese).ToLower()} {c.Anno} per {esito.Dipendente}: eliminalo dalle buste paga prima di salvarne un altro.");
+            Errore($"Esiste già una busta paga {c.Tipo.Descrizione().ToLower()} di {ServizioBustePaga.NomeMese(c.Mese).ToLower()} {c.Anno} per {esito.Dipendente}: eliminalo dalle buste paga prima di salvarne un altro.");
             return RedirectToAction(nameof(Index), Parametri(form));
         }
         var pdf = await GeneraPdf(esito, c);
         var file = new FileCaricato(NomeFile(esito, c), () => new MemoryStream(pdf), pdf.Length);
         var esitoCaricamento = await buste.CaricaAsync(h.AziendaId, c.Anno, c.Mese, c.Tipo, [file], pubblica, h.DipendenteId, c.Netto, c.Lordo);
         if (esitoCaricamento.Caricati.Count == 0)
-            Errore("Cedolino non salvato: " + string.Join("; ", esitoCaricamento.Scartati.Select(x => x.Motivo)));
+            Errore("Busta paga non salvata: " + string.Join("; ", esitoCaricamento.Scartati.Select(x => x.Motivo)));
         else
-            Conferma(pubblica ? $"Cedolino pubblicato: {esito.Dipendente} lo trova tra le sue buste paga e riceve un avviso."
-                              : "Cedolino salvato come bozza tra le buste paga: pubblicalo da lì quando è pronto.");
+            Conferma(pubblica ? $"Busta paga pubblicata: {esito.Dipendente} la trova tra le sue buste paga e riceve un avviso."
+                              : "Busta paga salvata come bozza: pubblicala dall'elenco delle buste paga quando è pronta.");
         return RedirectToAction(nameof(Index), Parametri(form));
     }
 
@@ -161,7 +169,7 @@ public sealed class CedoliniController(AppDbContext db, ServizioPaghe paghe, Ser
 
     /// <summary>Es. "cedolino-2026-11-RSSMRA85T10A562S.pdf": il codice fiscale nel nome abbina il file al dipendente.</summary>
     private static string NomeFile(EsitoCalcolo e, Cedolino c) =>
-        $"cedolino-{c.Anno}-{c.Mese:00}{(c.Tipo == TipoCedolino.Ordinario ? "" : "-" + c.Tipo.ToString().ToLowerInvariant())}-{e.CodiceFiscale}.pdf";
+        $"busta-paga-{c.Anno}-{c.Mese:00}{(c.Tipo == TipoCedolino.Ordinario ? "" : "-" + c.Tipo.ToString().ToLowerInvariant())}-{e.CodiceFiscale}.pdf";
 
     /// <summary>Dopo il salvataggio si torna alla stessa schermata con gli stessi valori.</summary>
     private static Dictionary<string, string> Parametri(CalcoloCedolinoForm f)
@@ -179,13 +187,6 @@ public sealed class CedoliniController(AppDbContext db, ServizioPaghe paghe, Ser
             S("OreMalattia", f.OreMalattia); S("BuoniPasto", f.BuoniPasto); S("Premi", f.Premi); S("Rimborsi", f.Rimborsi); S("Anticipi", f.Anticipi);
         }
         return d;
-    }
-
-    /// <summary>Netto, costo e avvisi del calcolo, per aggiornare la colonna dei campi senza ricaricare la pagina.</summary>
-    public async Task<IActionResult> Riepilogo(CalcoloCedolinoForm form)
-    {
-        var (esito, errore) = await Calcola(form);
-        return PartialView("_Riepilogo", new CalcoloCedolinoViewModel { Form = form, Aziende = [], Dipendenti = [], Esito = esito, Errore = errore });
     }
 
     private async Task<(EsitoCalcolo? Esito, string? Errore)> Calcola(CalcoloCedolinoForm form)

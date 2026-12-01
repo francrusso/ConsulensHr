@@ -105,6 +105,8 @@ public class PagheTests
         var c = Calcola(Commercio(), 2026, 9, new VociVariabili { OreMalattia = 80 });
         var q = c.QuotaGiornaliera;
         Assert.Equal(-Math.Round(q * 10, 2), c.Voci.Single(v => v.Codice == CodiciVoce.AssenzaMalattia).Importo);
+        var assenza = c.Voci.Single(v => v.Codice == CodiciVoce.AssenzaMalattia);
+        Assert.Equal((80m, "ore"), (assenza.Quantita!.Value, assenza.Unita!)); // in busta le ore comunicate, non i giorni
         var inps = c.Voci.Single(v => v.Codice == CodiciVoce.MalattiaInps);
         var azienda = c.Voci.Single(v => v.Codice == CodiciVoce.MalattiaAzienda);
         Assert.Equal(Math.Round(q * 7 * 0.5m, 2), inps.Importo);
@@ -334,4 +336,192 @@ public class ArchivioCnelTests
     [Fact]
     public void Descrizione_di_un_valore_vecchio_scritto_a_mano() =>
         Assert.Equal("Commercio", ArchivioCnel.Descrizione("Commercio"));
+}
+
+public class AgevolazioniRegionaliTests
+{
+    private static FamiliareFiscale Figlio(int anno, bool disabile = false, int perc = 100) =>
+        new(RelazioneFamiliare.Figlio, new DateOnly(anno, 1, 1), perc, disabile);
+
+    [Fact]
+    public void Trento_246_euro_per_figlio_senza_credito() =>
+        Assert.Equal(0m, AddizionaliRegionali.Calcola(Regione.Trento, 40_000, 2026, [Figlio(2015), Figlio(2018)])); // 492 − 2×246 = 0
+
+    [Fact]
+    public void Campania_30_euro_per_figlio_con_almeno_due_figli_fino_a_28000() =>
+        Assert.Equal(495.50m, AddizionaliRegionali.Calcola(Regione.Campania, 25_000, 2026, [Figlio(2015), Figlio(2018)])); // 555,50 − 60
+
+    [Fact]
+    public void Sardegna_200_euro_per_figlio_minorenne()
+    {
+        Assert.Equal(169m, AddizionaliRegionali.Calcola(Regione.Sardegna, 30_000, 2026, [Figlio(2016)])); // 369 − 200
+        Assert.Equal(369m, AddizionaliRegionali.Calcola(Regione.Sardegna, 30_000, 2026, [Figlio(2000)])); // maggiorenne: niente
+    }
+
+    [Fact]
+    public void Veneto_e_Marche_aliquota_agevolata_con_familiare_disabile()
+    {
+        Assert.Equal(270m, AddizionaliRegionali.Calcola(Regione.Veneto, 30_000, 2026, [Figlio(2010, disabile: true)])); // 0,9%
+        Assert.Equal(369m, AddizionaliRegionali.Calcola(Regione.Marche, 30_000, 2026, [Figlio(2010, disabile: true)])); // 1,23% su tutto
+    }
+
+    [Fact]
+    public void Percentuale_di_carico_al_50() =>
+        Assert.Equal(246.01m, AddizionaliRegionali.Calcola(Regione.Trento, 30_001, 2026, [Figlio(2015, perc: 50)])); // 369,01 − 246 × 50%
+}
+
+public class MassimaleTests
+{
+    private static DatiRapporto Quadro(bool massimale) => new()
+    {
+        Ccnl = CcnlCommercio.Definizione, Livello = "Q", Qualifica = Qualifica.Quadro, Tipo = TipoContratto.TempoIndeterminato,
+        DataInizio = new DateOnly(2020, 1, 1), RetribuzioneLordaAnnua = 180_000m, MensilitaContratto = 14, SoggettoMassimale = massimale,
+    };
+
+    [Fact]
+    public void Con_il_massimale_l_imponibile_annuo_si_ferma_al_tetto()
+    {
+        var con = ElaborazioneAnnua.Elabora(2026, 12, Quadro(true), new DatiAzienda(), new DatiFiscali(), _ => VociVariabili.Nessuna);
+        Assert.Equal(122_295m, con[^1].Progressivi.ImponibileInps);
+        Assert.Contains(con, c => c.Avvisi.Any(a => a.Contains("massimale contributivo")));
+        Assert.Contains(con, c => c.ImponibileInps == 0); // dopo il tetto, mesi senza contributi
+        var senza = ElaborazioneAnnua.Elabora(2026, 12, Quadro(false), new DatiAzienda(), new DatiFiscali(), _ => VociVariabili.Nessuna);
+        Assert.True(senza[^1].Progressivi.ImponibileInps > 170_000m);
+    }
+
+    [Theory]
+    [InlineData(1975, null, false)]
+    [InlineData(1985, null, true)]
+    [InlineData(1985, false, false)]
+    [InlineData(1970, true, true)]
+    public void Stima_dall_eta_o_valore_indicato(int nascita, bool? indicato, bool atteso)
+    {
+        var d = new Dipendente(Guid.NewGuid(), "A", "B", CL.Domain.ValueObjects.CodiceFiscale.Parse("RSSMRA85T10A562S"), new DateOnly(nascita, 1, 1));
+        d.ImpostaContributiDal1996(indicato);
+        Assert.Equal(atteso, d.SoggettoMassimale);
+    }
+}
+
+public class TassazioniAgevolateTests
+{
+    private static RichiestaCedolino Richiesta(int anno, decimal? redditoPrec, VociVariabili? voci = null, bool rinuncia = false) => new()
+    {
+        Anno = anno, Mese = 3,
+        Rapporto = new DatiRapporto
+        {
+            Ccnl = CcnlCommercio.Definizione, Livello = "IV", Qualifica = Qualifica.Impiegato, Tipo = TipoContratto.TempoIndeterminato,
+            DataInizio = new DateOnly(2020, 1, 1), RetribuzioneLordaAnnua = 0, MensilitaContratto = 14,
+        },
+        Fisco = new DatiFiscali { RedditoLavoroAnnoPrecedente = redditoPrec, RinunciaAgevolazioni = rinuncia },
+        Voci = voci ?? VociVariabili.Nessuna,
+    };
+
+    private static VoceCedolino? Voce(Cedolino c, string codice) => c.Voci.SingleOrDefault(v => v.Codice == codice);
+
+    [Fact]
+    public void Aumenti_da_rinnovo_al_5_per_cento_fuori_dall_imponibile_irpef()
+    {
+        var agevolato = MotorePaghe.Calcola(Richiesta(2026, 25_000m));
+        var ordinario = MotorePaghe.Calcola(Richiesta(2026, 25_000m, rinuncia: true));
+        var v = Voce(agevolato, CodiciVoce.SostitutivaRinnovi);
+        Assert.NotNull(v);
+        // Aumento commercio IV dal rinnovo 2024: 1.257,46 − 1.122,46 = 135,00 lordi, al netto dei contributi del dipendente.
+        Assert.Equal(Math.Round(135.00m * (1 - agevolato.ContributiDipendente / agevolato.ImponibileInps), 2), v.Quantita);
+        Assert.Equal(Math.Round(v.Quantita!.Value * 0.05m, 2), v.Importo);
+        Assert.Equal(ordinario.Fisco.Imponibile - v.Quantita, agevolato.Fisco.Imponibile);
+        Assert.True(agevolato.Netto > ordinario.Netto);
+        Assert.Null(Voce(ordinario, CodiciVoce.SostitutivaRinnovi));
+        Assert.Contains(ordinario.Avvisi, a => a.Contains("rinunciato"));
+    }
+
+    [Fact]
+    public void Sopra_la_soglia_di_reddito_o_senza_reddito_noto_non_si_applica()
+    {
+        var oltre = MotorePaghe.Calcola(Richiesta(2026, 34_000m));
+        Assert.Null(Voce(oltre, CodiciVoce.SostitutivaRinnovi));
+        Assert.Contains(oltre.Avvisi, a => a.Contains("33.000"));
+        var ignoto = MotorePaghe.Calcola(Richiesta(2026, null));
+        Assert.Null(Voce(ignoto, CodiciVoce.SostitutivaRinnovi));
+        Assert.Contains(ignoto.Avvisi, a => a.Contains("non noto"));
+        Assert.Null(Voce(MotorePaghe.Calcola(Richiesta(2025, 25_000m)), CodiciVoce.SostitutivaRinnovi));
+    }
+
+    [Fact]
+    public void Festivo_e_notturno_al_15_per_cento_fino_a_1500_euro_l_anno()
+    {
+        var voci = new VociVariabili { OreStraordinarioFestivo = 20, MaggiorazioniNotturneTurno = 100 };
+        var anno = ElaborazioneAnnua.Elabora(2026, 12, Richiesta(2026, 30_000m).Rapporto, new DatiAzienda(),
+            new DatiFiscali { RedditoLavoroAnnoPrecedente = 30_000m }, _ => voci);
+        Assert.Equal(1_500m, anno[^1].Progressivi.NotturniFestiviAgevolati);
+        Assert.Contains(anno, c => c.Avvisi.Any(a => a.Contains("limite annuo di 1.500")));
+        var primo = anno[0];
+        var v = Voce(primo, CodiciVoce.SostitutivaNotturniFestivi)!;
+        Assert.Equal(Math.Round(v.Quantita!.Value * 0.15m, 2), v.Importo);
+    }
+
+    [Fact]
+    public void Premio_di_risultato_all_1_per_cento_solo_con_accordo()
+    {
+        var con = MotorePaghe.Calcola(Richiesta(2026, 50_000m, new VociVariabili { Premi = 1_000m, PremiDiRisultato = true }));
+        var v = Voce(con, CodiciVoce.SostitutivaPremi)!;
+        Assert.Equal(Math.Round(v.Quantita!.Value * 0.01m, 2), v.Importo);
+        Assert.Equal(1_000m, con.PremiAgevolati);
+        var senza = MotorePaghe.Calcola(Richiesta(2026, 50_000m, new VociVariabili { Premi = 1_000m }));
+        Assert.Null(Voce(senza, CodiciVoce.SostitutivaPremi));
+    }
+}
+
+public class EsoneriTests
+{
+    private static DatiRapporto Rapporto(EsoneroRapporto? esonero, decimal partTime = 100) => new()
+    {
+        Ccnl = CcnlCommercio.Definizione, Livello = "IV", Qualifica = Qualifica.Impiegato, Tipo = TipoContratto.TempoIndeterminato,
+        DataInizio = new DateOnly(2025, 1, 1), RetribuzioneLordaAnnua = 0, MensilitaContratto = 14, PercentualePartTime = partTime,
+        Esonero = esonero,
+    };
+
+    private static Cedolino Marzo(DatiRapporto rap) => MotorePaghe.Calcola(new RichiestaCedolino { Anno = 2026, Mese = 3, Rapporto = rap });
+
+    [Fact]
+    public void Bonus_giovani_toglie_i_contributi_azienda_fino_a_500_euro_e_si_dimezza_col_part_time()
+    {
+        var senza = Marzo(Rapporto(null));
+        var pieno = Marzo(Rapporto(new EsoneroRapporto(TipoEsonero.BonusGiovani, new DateOnly(2025, 1, 1))));
+        Assert.Equal(500m, pieno.Esonero);
+        Assert.Equal(senza.ContributiDatore - 500m, pieno.ContributiDatore);
+        Assert.Equal(senza.Netto, pieno.Netto);
+        var meta = Marzo(Rapporto(new EsoneroRapporto(TipoEsonero.BonusGiovani, new DateOnly(2025, 1, 1)), 50));
+        Assert.True(meta.Esonero <= 250m);
+    }
+
+    [Fact]
+    public void Esonero_iniziato_a_meta_mese_tetto_in_trentunesimi_e_finito_dopo_la_durata()
+    {
+        var c = Marzo(Rapporto(new EsoneroRapporto(TipoEsonero.BonusGiovani, new DateOnly(2026, 3, 16))));
+        Assert.Equal(Math.Round(500m / 31 * 16, 2), c.Esonero);
+        var scaduto = Marzo(Rapporto(new EsoneroRapporto(TipoEsonero.BonusGiovani, new DateOnly(2024, 1, 1))));
+        Assert.Equal(0m, scaduto.Esonero); // 24 mesi finiti a dicembre 2025
+    }
+
+    [Fact]
+    public void Madri_con_tre_figli_esonero_ivs_del_dipendente_imponibile_irpef()
+    {
+        var senza = Marzo(Rapporto(null));
+        var madre = Marzo(Rapporto(new EsoneroRapporto(TipoEsonero.MadriTreFigli, new DateOnly(2025, 1, 1))));
+        var atteso = Math.Min(250m, Math.Round(madre.ImponibileInps * 0.0919m, 2));
+        Assert.Equal(atteso, madre.Esonero);
+        Assert.Equal(senza.ContributiDipendente - atteso, madre.ContributiDipendente);
+        Assert.Equal(senza.Fisco.Imponibile + atteso, madre.Fisco.Imponibile);
+        Assert.Equal(senza.CostoAzienda, madre.CostoAzienda);
+        Assert.True(madre.Netto > senza.Netto);
+    }
+
+    [Fact]
+    public void A_dicembre_il_tetto_e_condiviso_con_la_tredicesima()
+    {
+        var anno = ElaborazioneAnnua.Elabora(2026, 12, Rapporto(new EsoneroRapporto(TipoEsonero.BonusGiovani, new DateOnly(2025, 1, 1))),
+            new DatiAzienda(), new DatiFiscali(), _ => VociVariabili.Nessuna);
+        Assert.Equal(500m, anno.Where(c => c.Mese == 12).Sum(c => c.Esonero));
+        Assert.Equal(6_000m, anno[^1].Progressivi.Esonero);
+    }
 }

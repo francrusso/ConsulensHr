@@ -163,6 +163,29 @@ public sealed class Dipendente : Entity
         UnitaLocaleId = sede == SedeLavoro.UnitaLocale ? unitaLocaleId : null;
     }
 
+    /// <summary>
+    /// Primo contributo previdenziale dopo il 31.12.1995 (sistema contributivo puro): decide il massimale contributivo annuo.
+    /// Null = non indicato, si stima dall'età (<see cref="SoggettoMassimale"/>).
+    /// </summary>
+    public bool? ContributiDal1996 { get; private set; }
+    public void ImpostaContributiDal1996(bool? si) => ContributiDal1996 = si;
+    /// <summary>Soggetto al massimale: quanto indicato, altrimenti la stima (nati dal 1978, al più diciassettenni nel 1995).</summary>
+    public bool SoggettoMassimale => ContributiDal1996 ?? DataNascita.Year >= 1978;
+
+    /// <summary>Esonero contributivo INPS (autorizzato dall'INPS quando serve la domanda), con il periodo di fruizione.</summary>
+    public Paghe.Normativa.TipoEsonero? Esonero { get; private set; }
+    public DateOnly? EsoneroDal { get; private set; }
+    /// <summary>Fine indicata dal consulente; senza, vale la durata tipica dell'esonero.</summary>
+    public DateOnly? EsoneroAl { get; private set; }
+
+    public void ImpostaEsonero(Paghe.Normativa.TipoEsonero? tipo, DateOnly? dal, DateOnly? al)
+    {
+        if (tipo is null) { Esonero = null; EsoneroDal = null; EsoneroAl = null; return; }
+        if (dal is null) throw new DomainException("Indica da quando si applica l'esonero.");
+        if (al is { } a && a < dal) throw new DomainException("La fine dell'esonero non può precedere l'inizio.");
+        Esonero = tipo; EsoneroDal = dal; EsoneroAl = al;
+    }
+
     /// <summary>La persona (dipendente o professionista) a cui il consulente chiede presenze, variazioni e documenti ogni mese.</summary>
     public bool ReferentePaghe { get; private set; }
     public void ImpostaReferentePaghe(bool si) => ReferentePaghe = si;
@@ -234,4 +257,8 @@ public sealed class Dipendente : Entity
     public Contratto? ContrattoAttivo(DateOnly giorno) => _contratti.FirstOrDefault(c => c.AttivoIl(giorno));
 
     public bool InForzaIl(DateOnly giorno) => ContrattoAttivo(giorno) is not null;
+
+    /// <summary>Mansione da mostrare (organigramma, barra in alto): la posizione nell'organizzazione, altrimenti quella del contratto in corso.</summary>
+    public string? MansioneIl(DateOnly giorno) =>
+        !string.IsNullOrWhiteSpace(Posizione) ? Posizione : Guard.Facoltativo(ContrattoAttivo(giorno)?.Mansione);
 }

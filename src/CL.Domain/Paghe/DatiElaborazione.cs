@@ -25,7 +25,11 @@ public sealed record DatiRapporto
     public required int MensilitaContratto { get; init; }
     /// <summary>Il lavoratore destina il TFR al fondo pensione di categoria (e quindi versa anche i contributi al fondo).</summary>
     public bool TfrAlFondo { get; init; }
+    /// <summary>Primo contributo dopo il 1995: i contributi si fermano al massimale annuo.</summary>
+    public bool SoggettoMassimale { get; init; }
     public string? FondoPensione { get; init; }
+    /// <summary>Esonero contributivo del dipendente, se ne ha uno.</summary>
+    public EsoneroRapporto? Esonero { get; init; }
 
     public bool TempoDeterminato => Tipo == TipoContratto.TempoDeterminato;
     public decimal FattorePartTime => PercentualePartTime / 100m;
@@ -37,6 +41,17 @@ public sealed record DatiRapporto
         var inizio = DataInizio > dal ? DataInizio : dal;
         var fine = DataFine is { } f && f < al ? f : al;
         return fine < inizio ? 0 : fine.DayNumber - inizio.DayNumber + 1;
+    }
+}
+
+/// <summary>Esonero contributivo nel periodo indicato (fine facoltativa: altrimenti la durata tipica dell'esonero).</summary>
+public sealed record EsoneroRapporto(TipoEsonero Tipo, DateOnly Dal, DateOnly? Al = null)
+{
+    public DateOnly Fine(int anno)
+    {
+        var regola = Esoneri.Regola(Tipo, anno);
+        var fine = Al ?? (regola.DurataMesi is { } m ? Dal.AddMonths(m).AddDays(-1) : DateOnly.MaxValue);
+        return regola.FinoAl is { } limite && limite < fine ? limite : fine;
     }
 }
 
@@ -69,6 +84,10 @@ public sealed record DatiFiscali
     /// <summary>Reddito annuo complessivo dichiarato o stimato dal consulente; se manca il motore lo stima dal contratto.</summary>
     public decimal? RedditoAnnuoPresunto { get; init; }
     public AddizionaliDaTrattenere Addizionali { get; init; } = AddizionaliDaTrattenere.Nessuna;
+    /// <summary>Reddito di lavoro dipendente dell'anno precedente: decide se spettano le tassazioni agevolate (null = non noto).</summary>
+    public decimal? RedditoLavoroAnnoPrecedente { get; init; }
+    /// <summary>Il dipendente ha rinunciato per iscritto alle tassazioni agevolate: tutto a tassazione ordinaria.</summary>
+    public bool RinunciaAgevolazioni { get; init; }
 }
 
 /// <summary>Voce ricorrente: trattenuta (cessione del quinto, sindacato…) o benefit (fringe benefit, auto aziendale) del mese.</summary>
@@ -87,6 +106,10 @@ public sealed record VociVariabili
     public decimal ValoreBuonoPasto { get; init; }
     public bool BuoniPastoElettronici { get; init; } = true;
     public decimal Premi { get; init; }
+    /// <summary>I premi sono premi di risultato previsti da un accordo aziendale o territoriale depositato (imposta sostitutiva).</summary>
+    public bool PremiDiRisultato { get; init; }
+    /// <summary>Maggiorazioni e indennità per lavoro notturno, festivo e a turni del mese, in euro.</summary>
+    public decimal MaggiorazioniNotturneTurno { get; init; }
     public decimal Rimborsi { get; init; }
     public decimal Anticipi { get; init; }
     public IReadOnlyList<VoceRicorrente> Ricorrenti { get; init; } = [];

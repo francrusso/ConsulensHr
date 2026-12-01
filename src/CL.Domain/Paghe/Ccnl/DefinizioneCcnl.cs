@@ -86,6 +86,11 @@ public sealed class DefinizioneCcnl
     /// <summary>Elemento perequativo annuo per chi non ha contrattazione di secondo livello (metalmeccanici), pagato a giugno.</summary>
     public decimal ElementoPerequativoAnnuo { get; init; }
     public int MeseElementoPerequativo { get; init; } = 6;
+    /// <summary>
+    /// Decorrenza dei primi aumenti dell'ultimo rinnovo (firmato tra il 2024 e il 2026): la differenza tra i minimi in vigore
+    /// e quelli del giorno prima è l'aumento da rinnovo tassato al 5% nel 2026 (L. 199/2025, c. 7).
+    /// </summary>
+    public DateOnly? DecorrenzaRinnovo { get; init; }
     public required string Fonte { get; init; }
     /// <summary>Qualifica proposta per un livello quando il contratto non la indica.</summary>
     public required Func<string, Qualifica> QualificaPredefinita { get; init; }

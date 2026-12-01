@@ -224,6 +224,7 @@ internal sealed class DipendenteConfig : IEntityTypeConfiguration<Dipendente>
     public void Configure(EntityTypeBuilder<Dipendente> b)
     {
         b.ToTable("Dipendenti");
+        b.Property(x => x.Esonero).HasConversion<string>().HasMaxLength(32);
         b.Property(x => x.Id).ValueGeneratedNever();
         b.Property(x => x.Nome).HasMaxLength(100);
         b.Property(x => x.Cognome).HasMaxLength(100);

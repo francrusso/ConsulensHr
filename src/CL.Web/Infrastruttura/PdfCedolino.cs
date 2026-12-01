@@ -55,6 +55,7 @@ public static class PdfCedolino
                 });
                 col.Item().Element(x => Voci(x, c));
                 col.Item().Element(x => Netto(x, e, c));
+                if (c.Tipo == TipoCedolino.Ordinario && e.FeriePermessi.Count > 0) col.Item().Element(x => FeriePermessi(x, e));
                 col.Item().Row(r =>
                 {
                     r.Spacing(8);
@@ -65,18 +66,18 @@ public static class PdfCedolino
                     if (c.AddizionaleRegionale + c.AddizionaleComunale > 0) irpef.Add(("Addizionali", E(c.AddizionaleRegionale + c.AddizionaleComunale)));
                     r.RelativeItem().Element(x => Riquadro(x, c.ConguaglioIrpef is null ? "IRPEF" : "IRPEF · conguaglio", irpef));
                     r.RelativeItem().Element(x => Riquadro(x, $"Progressivi {c.Anno}", [("Imponibile INPS", E(c.Progressivi.ImponibileInps)),
-                        ("Imponibile fiscale", E(c.Progressivi.ImponibileFiscale)), ("IRPEF trattenuta", E(c.Progressivi.IrpefTrattenuta)),
-                        ("TFR maturato", E(c.Progressivi.Tfr))]));
+                        ("Imponibile fiscale", E(c.Progressivi.ImponibileFiscale)), ("IRPEF trattenuta", E(c.Progressivi.IrpefTrattenuta))]));
+                    r.RelativeItem().Element(x => Riquadro(x, "TFR", [("Quota del mese", E(c.QuotaTfr)), ("Contributo 0,50%", E(c.ContributoTfr)),
+                        ("Maturato nell'anno", E(c.Progressivi.Tfr)), ("Destinazione", c.DestinazioneTfr)]));
                 });
             });
             page.Footer().BorderTop(0.5f).BorderColor(Linea).PaddingTop(5).Row(r =>
             {
-                r.RelativeItem().Text($"TFR del mese {E(c.QuotaTfr)} € · destinazione: {c.DestinazioneTfr}").FontSize(7.5f).FontColor(Tenue);
                 r.RelativeItem().AlignRight().Text($"Elaborato con Consulens HR il {adesso:dd/MM/yyyy}").FontSize(7.5f).FontColor(Tenue);
             });
         })).WithMetadata(new DocumentMetadata
         {
-            Title = $"Cedolino {ServizioBustePaga.NomeMese(c.Mese)} {c.Anno} – {e.Dipendente}",
+            Title = $"Busta paga {ServizioBustePaga.NomeMese(c.Mese)} {c.Anno} – {e.Dipendente}",
             Author = e.Azienda, Creator = "Consulens HR", CreationDate = adesso, ModifiedDate = adesso,
         }).GeneratePdf();
 
@@ -86,7 +87,7 @@ public static class PdfCedolino
     {
         TipoCedolino.Tredicesima => "TREDICESIMA MENSILITÀ",
         TipoCedolino.Quattordicesima => "QUATTORDICESIMA MENSILITÀ",
-        _ => "CEDOLINO PAGA",
+        _ => "BUSTA PAGA",
     };
 
     private static void Testata(IContainer x, EsitoCalcolo e, Cedolino c, byte[]? logo)
@@ -94,15 +95,14 @@ public static class PdfCedolino
         var h = e.Intestazione;
         x.BorderBottom(1.5f).BorderColor(Prugna).PaddingBottom(9).Row(r =>
         {
+            // Logo dell'azienda (se caricato) sopra la ragione sociale. Si legge subito: un file non valido non blocca il PDF.
+            Image? immagine = null;
+            if (logo is not null) try { immagine = Image.FromBinaryData(logo); } catch (Exception) { immagine = null; }
             r.RelativeItem().Row(a =>
             {
-                if (logo is not null)
-                {
-                    try { a.ConstantItem(70).MaxHeight(34).AlignMiddle().Image(logo).FitArea(); a.ConstantItem(10); }
-                    catch (Exception) { } // formato non leggibile: niente logo
-                }
                 a.RelativeItem().Column(col =>
                 {
+                    if (immagine is not null) col.Item().PaddingBottom(6).Height(34).AlignLeft().Image(immagine).FitHeight();
                     col.Item().Text(e.Azienda).FontSize(13).SemiBold().FontColor(Prugna);
                     if (h.SedeAzienda is { } sede) col.Item().Text(sede).FontSize(7.5f).FontColor(Tenue);
                     var pos = $"P.IVA {h.PartitaIva}" + (h.MatricolaInps is null ? "" : $" · Matricola INPS {h.MatricolaInps}") + (h.PatInail is null ? "" : $" · PAT INAIL {h.PatInail}");
@@ -113,7 +113,6 @@ public static class PdfCedolino
             {
                 col.Item().AlignRight().Text(Titolo(c)).FontSize(7).LetterSpacing(0.12f).SemiBold().FontColor(Bordeaux);
                 col.Item().AlignRight().Text($"{ServizioBustePaga.NomeMese(c.Mese)} {c.Anno}").FontSize(17).SemiBold().FontColor(Prugna);
-                col.Item().AlignRight().Text($"Retribuzione mensile {E(c.RetribuzioneMensile)} €").FontSize(7.5f).FontColor(Tenue);
             });
         });
     }
@@ -166,6 +165,12 @@ public static class PdfCedolino
                 campi.Add(("Paga oraria / giornaliera", $"{E(c.QuotaOraria)} / {E(c.QuotaGiornaliera)} €"));
             }
             col.Item().Element(k => Campi(k, campi));
+            // Retribuzione mensile del contratto in evidenza.
+            col.Item().PaddingTop(4).Background(BeigeScuro).CornerRadius(5).PaddingVertical(6).PaddingHorizontal(8).Row(r =>
+            {
+                r.RelativeItem().AlignMiddle().Text("RETRIBUZIONE MENSILE").FontSize(6.5f).LetterSpacing(0.08f).FontColor(Bordeaux).SemiBold();
+                r.AutoItem().Text($"{E(c.RetribuzioneMensile)} €").FontSize(12).SemiBold().FontColor(Prugna);
+            });
         });
 
     private static void Voci(IContainer x, Cedolino c) => x.Table(t =>
@@ -224,6 +229,34 @@ public static class PdfCedolino
             r.AutoItem().AlignMiddle().Text($"{E(c.Netto)} €").FontSize(16).SemiBold().FontColor(Colors.White);
         });
     }
+
+    /// <summary>Ferie e permessi in ore: residuo dell'anno prima, maturato, goduto nel mese e nell'anno, residuo.</summary>
+    private static void FeriePermessi(IContainer x, EsitoCalcolo e) =>
+        x.Background(Beige).CornerRadius(6).Padding(9).Column(col =>
+        {
+            col.Item().Element(k => Etichetta(k, "Ferie e permessi (ore)"));
+            col.Item().Table(t =>
+            {
+                t.ColumnsDefinition(k => { k.RelativeColumn(1.6f); for (var i = 0; i < 5; i++) k.RelativeColumn(); });
+                string O(decimal v) => v.ToString("0.##", It);
+                t.Header(h =>
+                {
+                    h.Cell().Text("");
+                    foreach (var titolo in new[] { "Residuo anno prec.", "Maturato", "Goduto nel mese", "Goduto nell'anno", "Residuo" })
+                        h.Cell().PaddingBottom(3).AlignRight().Text(titolo.ToUpperInvariant()).FontSize(6).LetterSpacing(0.06f).FontColor(Tenue);
+                });
+                foreach (var fp in e.FeriePermessi)
+                {
+                    IContainer Cella(IContainer k) => k.BorderTop(0.5f).BorderColor(Linea).PaddingVertical(3);
+                    t.Cell().Element(Cella).Text(fp.Voce).Medium();
+                    t.Cell().Element(Cella).AlignRight().Text(O(fp.ResiduoPrecedente));
+                    t.Cell().Element(Cella).AlignRight().Text(O(fp.Maturato));
+                    t.Cell().Element(Cella).AlignRight().Text(O(fp.GodutoMese));
+                    t.Cell().Element(Cella).AlignRight().Text(O(fp.GodutoAnno));
+                    t.Cell().Element(Cella).AlignRight().Text(O(fp.Residuo)).SemiBold().FontColor(Prugna);
+                }
+            });
+        });
 
     private static void Riquadro(IContainer x, string titolo, IEnumerable<(string Nome, string Valore)> righe) =>
         x.Background(Beige).CornerRadius(6).Padding(9).Column(col =>

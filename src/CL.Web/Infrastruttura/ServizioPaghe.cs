@@ -22,11 +22,25 @@ public sealed record OpzioniCalcolo
     public decimal? AddizionaleComunalePrecedente { get; init; }
     /// <summary>Variabili del mese scritte (o corrette) dal consulente: se mancano si prendono dalla comunicazione presenze.</summary>
     public VariabiliMese? Variabili { get; init; }
+    /// <summary>Reddito di lavoro dipendente dell'anno precedente per le tassazioni agevolate: se manca si stima rielaborando l'anno prima.</summary>
+    public decimal? RedditoAnnoPrecedente { get; init; }
+    public bool RinunciaAgevolazioni { get; init; }
+    /// <summary>I premi dell'anno sono premi di risultato da accordo aziendale o territoriale depositato.</summary>
+    public bool PremiDiRisultato { get; init; }
 }
 
 /// <summary>Le variabili del mese modificabili nella schermata del cedolino.</summary>
 public sealed record VariabiliMese(decimal OreStraordinario, decimal OreStraordinarioFestivo, decimal OreNonRetribuite, decimal OreMalattia,
-    int BuoniPasto, decimal Premi, decimal Rimborsi, decimal Anticipi);
+    int BuoniPasto, decimal Premi, decimal Rimborsi, decimal Anticipi, decimal MaggiorazioniNotturne = 0);
+
+/// <summary>
+/// Ferie o permessi in ore per la busta paga: residuo dell'anno prima (scheda della persona), maturato fino al mese
+/// (spettanza del contratto in dodicesimi, mesi con almeno 15 giorni), goduto nel mese e nell'anno (comunicazioni presenze).
+/// </summary>
+public sealed record SaldoFeriePermessi(string Voce, decimal ResiduoPrecedente, decimal Maturato, decimal GodutoMese, decimal GodutoAnno)
+{
+    public decimal Residuo => ResiduoPrecedente + Maturato - GodutoAnno;
+}
 
 /// <summary>Dati anagrafici e di posizione stampati nell'intestazione del cedolino.</summary>
 public sealed record IntestazioneCedolino
@@ -53,6 +67,7 @@ public sealed record EsitoCalcolo(
     public required IntestazioneCedolino Intestazione { get; init; }
     /// <summary>Variabili usate per il mese scelto (dalla comunicazione o dal consulente): riempiono i campi della schermata.</summary>
     public required VariabiliMese Variabili { get; init; }
+    public IReadOnlyList<SaldoFeriePermessi> FeriePermessi { get; init; } = [];
     public decimal AddizionaleRegionalePrecedente => Fisco.Addizionali.Regionale;
     public decimal AddizionaleComunalePrecedente => Fisco.Addizionali.ComunaleSaldo;
 
@@ -103,6 +118,8 @@ public sealed class ServizioPaghe(AppDbContext db)
             PercentualePartTime = contratto.PercentualePartTime, GiorniSettimana = contratto.GiorniLavorativiSettimana,
             RetribuzioneLordaAnnua = contratto.RetribuzioneLordaAnnua, MensilitaContratto = contratto.MensilitaAnnue,
             TfrAlFondo = profilo?.Tfr == DestinazioneTfr.FondoPensione, FondoPensione = profilo?.FondoPensione,
+            SoggettoMassimale = d.SoggettoMassimale,
+            Esonero = d.Esonero is { } es && d.EsoneroDal is { } esDal ? new EsoneroRapporto(es, esDal, d.EsoneroAl) : null,
         };
 
         var dipendenti = await db.Contratti.AsNoTracking()
@@ -127,6 +144,7 @@ public sealed class ServizioPaghe(AppDbContext db)
         var familiari = profilo?.Familiari.Select(f => new FamiliareFiscale(f.Relazione, f.DataNascita, f.PercentualeCarico, f.Disabile)).ToList() ?? [];
         if (profilo?.RichiedeDetrazioni is null) note.Add("Il dipendente non ha ancora compilato la richiesta di detrazioni: il calcolo le applica (lavoro dipendente, senza familiari).");
 
+        decimal? redditoPrec = opzioni.RedditoAnnoPrecedente;
         DatiFiscali Fisco(int a, AddizionaliDaTrattenere add) => new()
         {
             RegioneResidenza = regione,
@@ -135,6 +153,8 @@ public sealed class ServizioPaghe(AppDbContext db)
             Familiari = profilo?.RichiedeDetrazioni == false ? [] : familiari,
             RedditoAnnuoPresunto = a == anno ? opzioni.RedditoAnnuoPresunto : null,
             Addizionali = add,
+            RedditoLavoroAnnoPrecedente = a == anno ? redditoPrec : null,
+            RinunciaAgevolazioni = opzioni.RinunciaAgevolazioni,
         };
 
         // Variabili del mese dalle comunicazioni presenze e dalle trattenute/benefit attivi.
@@ -158,11 +178,24 @@ public sealed class ServizioPaghe(AppDbContext db)
                 OreStraordinario = v.OreStraordinario, OreStraordinarioFestivo = v.OreStraordinarioFestivo,
                 OreNonRetribuite = v.OreNonRetribuite, OreMalattia = v.OreMalattia,
                 BuoniPasto = v.BuoniPasto, ValoreBuonoPasto = opzioni.ValoreBuonoPasto, BuoniPastoElettronici = opzioni.BuoniPastoElettronici,
-                Premi = v.Premi, Rimborsi = v.Rimborsi, Anticipi = v.Anticipi,
+                Premi = v.Premi, PremiDiRisultato = opzioni.PremiDiRisultato, MaggiorazioniNotturneTurno = v.MaggiorazioniNotturne,
+                Rimborsi = v.Rimborsi, Anticipi = v.Anticipi,
                 Ricorrenti = ricorrenti.Where(t => t.AttivaIl(meta) && t.ImportoMensile > 0)
                     .Select(t => new VoceRicorrente(t.Tipo, t.Titolo, t.ImportoMensile!.Value)).ToList(),
             };
         }
+        // Ferie e permessi per la busta: maturato in dodicesimi, goduto dalle comunicazioni presenze dell'anno.
+        var iniziali = await db.SaldiIniziali.AsNoTracking().Where(x => x.DipendenteId == d.Id && x.Anno == anno).ToListAsync();
+        var mesiMaturati = MotorePaghe.MesiConAlmeno15Giorni(rapporto, new DateOnly(anno, 1, 1), fineMese);
+        var righeAnno = comunicazioni.Where(c => c.Anno == anno && c.Mese <= mese)
+            .Select(c => (c.Mese, Riga: c.Righe.FirstOrDefault(r => r.DipendenteId == d.Id))).Where(x => x.Riga is not null).ToList();
+        SaldoFeriePermessi Saldo(CL.Domain.Assenze.TipoAssenza tipo, string voce, Func<RigaPresenze, decimal> ore) => new(voce,
+            iniziali.FirstOrDefault(x => x.Tipo == tipo)?.Ore ?? 0,
+            Math.Round(contratto.SpettanzaAnnua(tipo) * mesiMaturati / 12m, 2),
+            righeAnno.Where(x => x.Mese == mese).Sum(x => ore(x.Riga!)),
+            righeAnno.Sum(x => ore(x.Riga!)));
+        var feriePermessi = new[] { Saldo(CL.Domain.Assenze.TipoAssenza.Ferie, "Ferie", r => r.OreFerie), Saldo(CL.Domain.Assenze.TipoAssenza.Rol, "Permessi ROL", r => r.OreRol) };
+
         var com0 = comunicazioni.FirstOrDefault(c => c.Anno == anno && c.Mese == mese);
         if (opzioni.Variabili is not null) note.Add("Variabili del mese corrette nella schermata: il calcolo usa quelle, non la comunicazione presenze.");
         else if (com0 is null) note.Add("L'azienda non ha comunicato le presenze del mese: il cedolino è senza variabili.");
@@ -172,12 +205,17 @@ public sealed class ServizioPaghe(AppDbContext db)
         var add = AddizionaliDaTrattenere.Nessuna;
         var regPrec = opzioni.AddizionaleRegionalePrecedente;
         var comPrec = opzioni.AddizionaleComunalePrecedente;
-        if ((regPrec is null || comPrec is null) && rapporto.GiorniNelPeriodo(new(anno - 1, 1, 1), new(anno - 1, 12, 31)) > 0)
+        if ((regPrec is null || comPrec is null || redditoPrec is null) && rapporto.GiorniNelPeriodo(new(anno - 1, 1, 1), new(anno - 1, 12, 31)) > 0)
         {
             var precedente = ElaborazioneAnnua.Elabora(anno - 1, 12, rapporto, datiAzienda, Fisco(anno - 1, AddizionaliDaTrattenere.Nessuna), m => Voci(anno - 1, m));
             var ultimo = precedente.LastOrDefault(c => c.ConguaglioIrpef is not null);
             if (ultimo is not null && (ultimo.Anno == anno - 1 && ultimo.Mese == 12))
             {
+                if (redditoPrec is null)
+                {
+                    redditoPrec = ultimo.Fisco.Imponibile;
+                    note.Add($"Reddito di lavoro dipendente {anno - 1} stimato dall'anno precedente: {redditoPrec:N2} € (decide le tassazioni agevolate). Se ha avuto altri redditi da lavoro, indicalo a mano.");
+                }
                 regPrec ??= ultimo.AddizionaleRegionaleAnno ?? 0;
                 comPrec ??= ultimo.AddizionaleComunaleAnno ?? 0;
                 note.Add($"Addizionali {anno - 1} stimate rielaborando l'anno precedente con i dati del portale: regionale {regPrec:N2} €, comunale {comPrec:N2} €. Se il conguaglio reale è diverso, indicale a mano.");
@@ -195,6 +233,7 @@ public sealed class ServizioPaghe(AppDbContext db)
         return new EsitoCalcolo(d.NomeCompleto, azienda.RagioneSociale, d.Matricola, d.CodiceFiscale.Valore, ccnl, rapporto, datiAzienda, fisco, cedolini, note)
         {
             Variabili = Variabili(anno, mese),
+            FeriePermessi = feriePermessi,
             Intestazione = new IntestazioneCedolino
             {
                 AziendaId = azienda.Id, DipendenteId = d.Id, LogoAzienda = azienda.LogoChiave is not null, SedeAzienda = azienda.SedeCompleta,

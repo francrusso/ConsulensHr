@@ -587,6 +587,24 @@ public sealed class DipendentiController(AppDbContext db, UtenteCorrente utente,
         return SchedaAperta(id);
     }
 
+    /// <summary>Primo contributo dopo il 1995 (massimale contributivo): "si", "no" o vuoto = stima dall'età.</summary>
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> SalvaContribuzione(Guid id, string? dal1996, CL.Domain.Paghe.Normativa.TipoEsonero? esonero, DateOnly? esoneroDal, DateOnly? esoneroAl)
+    {
+        var d = await Trova(id);
+        if (d is null) return NotFound();
+        d.ImpostaContributiDal1996(dal1996 switch { "si" => true, "no" => false, _ => null });
+        try { d.ImpostaEsonero(esonero, esoneroDal, esoneroAl); }
+        catch (CL.Domain.Common.DomainException ex)
+        {
+            Errore(ex.Message);
+            return RedirectToAction(nameof(Dettaglio), new { id, sezione = "trattenute" });
+        }
+        await db.SaveChangesAsync();
+        Conferma("Dati contributivi salvati.");
+        return RedirectToAction(nameof(Dettaglio), new { id, sezione = "trattenute" });
+    }
+
     /// <summary>Progressivi al cambio consulente (ratei 13ª/14ª, TFR in azienda e ai fondi); senza data si tolgono.</summary>
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> SalvaProgressivi(Guid id, DateOnly? al, decimal? ratei13, decimal? ratei14, decimal? tfrAzienda, decimal? tfrFondi)

@@ -20,7 +20,7 @@ CU e contratti. **Non calcola i cedolini**: i PDF arrivano dal gestionale paghe 
 
 - **Dipendente**: I miei dati, Il mio contratto, Calendario, Richieste, Documenti (buste paga e CU).
 - **Referente**: Panoramica, Profilo azienda, Personale (elenco, team, organigramma), Presenze e assenze, Documenti (anche Contratti).
-- **Consulente**: Panoramica, Aziende, Personale, Presenze e assenze, Turni di lavoro, Documenti (anche Calcolo cedolino); il super amministratore anche Utenti (consulenti compresi).
+- **Consulente**: Panoramica, Aziende, Personale, Presenze e assenze, Turni di lavoro, Documenti (anche Calcola busta paga); il super amministratore anche Utenti (consulenti compresi).
 - Durante il **percorso guidato** (referente o dipendente al primo accesso) c'è solo la voce del profilo da completare.
 
 Il pulsante in alto a destra cambia con la sezione ("Aggiungi persona", "Nuova azienda", "Nuova richiesta", "Carica busta paga"…).
@@ -137,7 +137,10 @@ A chi lavora in presenza si possono concedere giorni di smart working a settiman
 
 - Team con nome, team superiore, responsabile, colore ed emoji. I sotto-team ereditano il colore, più chiaro a ogni
   livello. Un team con sotto-team o con membri non si elimina.
-- **Organigramma**: albero azienda → team → persone, con zoom.
+- **Organigramma**: albero azienda → team → persone, con zoom (con il logo, in cima solo il logo e il numero di persone;
+  sotto il nome la posizione o, se manca, la mansione del contratto). Si trascina una persona sul badge di un altro team
+  (o su una persona di quel team) per spostarla; su "Senza team", sempre presente quando ci sono team, le si toglie il
+  team. Il badge "+ Nuovo team" apre lo stesso modulo della pagina Team e poi torna all'organigramma.
 - **Chi approva ferie e permessi**: il responsabile diretto; altrimenti il responsabile del team, salendo ai team
   superiori se è la persona stessa; altrimenti il referente dell'azienda.
 
@@ -217,7 +220,7 @@ solo anno e dura al massimo due mesi.
 - Alla pubblicazione la persona riceve un'email (senza allegato). La prima apertura vale come presa visione.
 - Il dipendente vede solo i propri cedolini pubblicati.
 
-### Calcolo cedolino (`/Cedolini`, solo studio)
+### Calcola busta paga (`/Cedolini`, solo studio)
 
 Motore paghe che calcola il cedolino dai dati del portale. Per ora gestisce tre CCNL, riconosciuti dal codice CNEL del
 contratto: **Terziario, distribuzione e servizi Confcommercio** (H011, rinnovo 22.3.2024), **Metalmeccanica industria**
@@ -232,20 +235,30 @@ si può scrivere anche alla vecchia maniera ("4", "5S", "3S").
 - **Calcolo**: paga base, contingenza, terzo elemento/EDR, scatti, superminimo (RAL oltre i minimi; sotto i minimi c'è un
   avviso); malattia con carenza e integrazione del CCNL (un solo evento nel mese); straordinari con le maggiorazioni;
   elemento perequativo dei metalmeccanici a giugno; contributi INPS per settore, dimensione e qualifica, con l'1% oltre
-  la prima fascia; Fondo Est, ente bilaterale, QuAS, Metasalute, Fon.Te/Cometa per chi ha il TFR al fondo; IRPEF 2026
+  la prima fascia e il massimale annuo per chi ha il primo contributo dopo il 1995 (dato nella card "Contribuzione INPS"
+  della scheda, altrimenti stimato dall'età); esoneri contributivi assegnati nella stessa card (bonus giovani e donne,
+  stabilizzazione under 35, assunzione madri, under 30, Decontribuzione Sud lato azienda; madri con 3 figli sulla quota
+  del dipendente), con tetto mensile ridotto col part-time e in trentunesimi, condiviso con tredicesima e quattordicesima,
+  senza toccare INAIL, FIS, Fondo di Tesoreria e 0,30% fondi interprofessionali; Fondo Est, ente bilaterale, QuAS, Metasalute, Fon.Te/Cometa per chi ha il TFR al fondo; IRPEF 2026
   (23/33/43%) con detrazioni per lavoro e familiari, cuneo fiscale (somma esente fino a 20.000 €, ulteriore detrazione fino
-  a 40.000 €), trattamento integrativo; addizionali dell'anno precedente in rate; TFR e costo azienda.
+  a 40.000 €), trattamento integrativo; tassazioni agevolate L. 199/2025 (5% sugli aumenti da rinnovo CCNL con reddito
+  dell'anno prima fino a 33.000 €, 15% su festivo, notturno e turni fino a 1.500 € con reddito fino a 40.000 €, 1% sui
+  premi di risultato da accordo depositato fino a 5.000 € con reddito fino a 80.000 €), sulle somme al netto dei
+  contributi e fuori da IRPEF e addizionali, con rinuncia del dipendente; addizionali regionali con le agevolazioni per
+  figli e disabilità (Bolzano, Campania, Liguria 2025, Marche, Piemonte, Puglia, Sardegna, Trento, Veneto) e comunali con
+  esenzioni e soglie delle delibere; addizionali dell'anno precedente in rate; TFR e costo azienda.
 - **Anno intero**: si elaborano in sequenza i mesi da gennaio, con quattordicesima a luglio (commercio), tredicesima e
   conguaglio fiscale a dicembre o alla cessazione. Le addizionali dell'anno prima si stimano rielaborando l'anno
   precedente, oppure il consulente le scrive a mano.
-- **Schermata di emissione**: a sinistra i campi in quattro sezioni (dipendente e periodo, inquadramento con qualifica e
-  reddito presunto, variabili del mese, addizionali dell'anno precedente) già compilati dal portale e modificabili; a
-  destra l'anteprima del documento su foglio A4, con zoom, apertura in una nuova scheda e "Scarica PDF" (stampa del
-  documento dal browser). Ogni modifica aggiorna anteprima e riepilogo (lordo, trattenute, netto, costo azienda, cose
-  da verificare) senza ricaricare; azienda, dipendente e periodo ricaricano la pagina. Le variabili corrette a mano
+- **Schermata di emissione** (menù Documenti › Calcola busta paga): a sinistra i campi in cinque sezioni (dipendente e periodo, inquadramento con qualifica e
+  reddito presunto, variabili del mese con premi di risultato e maggiorazioni notturne, addizionali dell'anno precedente,
+  tassazioni agevolate con reddito dell'anno prima stimato e rinuncia) già compilati dal portale e modificabili; a
+  destra l'anteprima della busta paga su foglio A4 (con il logo dell'azienda sopra la ragione sociale, se caricato, e
+  il riquadro di ferie e permessi in ore: residuo dell'anno prima, maturato, goduto nel mese e nell'anno, residuo), con zoom, apertura in una nuova scheda e "Scarica PDF" (stampa del
+  documento dal browser). Ogni modifica aggiorna l'anteprima senza ricaricare; azienda, dipendente e periodo ricaricano la pagina. Le variabili corrette a mano
   valgono solo per il mese mostrato ("Riprendi dalla comunicazione presenze" le annulla).
 - **Avvisi**: tutto ciò che il calcolo non sa o approssima (CCNL non gestito, comunicazione presenze mancante, comuni
-  con esenzioni particolari, agevolazioni regionali per figli non applicate…).
+  con esenzioni legate a condizioni personali, reddito dell'anno prima non noto, tetti raggiunti…).
 - **PDF ed emissione**: "Scarica PDF" genera il PDF sul server (QuestPDF, licenza Community), con lo stesso disegno
   dell'anteprima. "Salva come bozza" e "Pubblica al dipendente" lo mettono tra le buste paga della persona (stesso
   percorso del caricamento, con lordo e netto; la pubblicazione manda l'avviso). Un cedolino dello stesso mese e tipo già

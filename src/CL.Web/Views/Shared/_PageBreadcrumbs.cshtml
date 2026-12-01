@@ -10,7 +10,7 @@
         "Dipendenti" or "Team" => ("Personale", Url.Action("Index", "Dipendenti")),
         "Assenze" => Utente.IsDipendente ? ("Richieste", Url.Action("Index", "Assenze")) : ("Presenze e assenze", Url.Action("Calendario", "Assenze")),
         "Presenze" => ("Presenze e assenze", Url.Action("Calendario", "Assenze")),
-        "BustePaga" or "Documenti" => ("Documenti", null),
+        "BustePaga" or "Documenti" or "Cedolini" => ("Documenti", null),
         "Utenti" when Utente.IsAzienda => ("Personale", Url.Action("Index", "Dipendenti")),
         "Utenti" => ("Utenti", null),
         "Onboarding" => ("Profilo azienda", null),

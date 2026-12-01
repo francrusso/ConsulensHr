@@ -16,10 +16,7 @@ public sealed class ServizioAvatar(AppDbContext db, UtenteCorrente utente)
         if (!utente.IsDipendente || utente.DipendenteId is not { } id) return "Dipendente";
         var persona = await db.Dipendenti.AsNoTracking().FirstOrDefaultAsync(d => d.Id == id);
         if (persona is null) return "Dipendente";
-        var mansione = persona.Posizione;
-        if (string.IsNullOrWhiteSpace(mansione))
-            mansione = persona.ContrattoAttivo(DateOnly.FromDateTime(DateTime.Today))?.Mansione;
-        return string.IsNullOrWhiteSpace(mansione) ? "Dipendente" : mansione;
+        return persona.MansioneIl(DateOnly.FromDateTime(DateTime.Today)) ?? "Dipendente";
     }
 
     public enum Origine { Foto, Logo, Segnaposto }

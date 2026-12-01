@@ -1,5 +1,5 @@
-// Schermata del cedolino: i campi a sinistra aggiornano l'anteprima A4 a destra (iframe su /Cedolini/Anteprima) e il
-// riepilogo (/Cedolini/Riepilogo) mentre si scrive. Azienda, dipendente e periodo ricaricano la pagina con i soli dati di
+// Schermata del cedolino: i campi a sinistra aggiornano l'anteprima A4 a destra (iframe su /Cedolini/Anteprima)
+// mentre si scrive. Azienda, dipendente e periodo ricaricano la pagina con i soli dati di
 // partenza, perché cambiano contratto e comunicazione presenze da cui si parte.
 (function () {
     const editor = document.getElementById('cedolinoEditor');
@@ -8,7 +8,6 @@
     const cornice = document.getElementById('cornice');
     const foglio = document.getElementById('foglioAnteprima');
     const scroll = foglio.parentElement;
-    const riepilogo = document.getElementById('riepilogoCedolino');
     const apri = document.getElementById('apriAnteprima');
     const pdf = document.getElementById('scaricaPdf');
     const larghezzaA4 = 794; // 210 mm a 96 dpi
@@ -38,6 +37,27 @@
     document.getElementById('zoomPiu').addEventListener('click', () => { zoom = Math.min(1.5, (zoom ?? 1) + 0.1); adatta(); });
     document.getElementById('zoomMeno').addEventListener('click', () => { zoom = Math.max(0.4, (zoom ?? 1) - 0.1); adatta(); });
 
+    // Passi a fisarmonica: uno aperto per volta; "Conferma dati" chiude il passo e apre il successivo.
+    const passi = [...form.querySelectorAll('[data-passo]')];
+    function apriPasso(passo) {
+        passi.forEach(p => {
+            const aperto = p === passo;
+            p.classList.toggle('aperto', aperto);
+            p.querySelector('.testa-passo').setAttribute('aria-expanded', aperto ? 'true' : 'false');
+            p.querySelector('.corpo-passo').hidden = !aperto;
+        });
+    }
+    passi.forEach((p, i) => {
+        p.querySelector('.testa-passo').addEventListener('click', () => apriPasso(p));
+        p.querySelector('[data-conferma]')?.addEventListener('click', () => {
+            const prossimo = passi[i + 1];
+            if (!prossimo) return;
+            apriPasso(prossimo);
+            prossimo.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+            prossimo.querySelector('input:not([type=hidden]), select')?.focus({ preventScroll: true });
+        });
+    });
+
     // Interruttore "Mostra anteprima": senza anteprima i campi prendono tutta la larghezza.
     const mostra = document.getElementById('mostraAnteprima');
     mostra.addEventListener('change', () => { editor.classList.toggle('senza-anteprima', !mostra.checked); adatta(); });
@@ -60,10 +80,6 @@
         apri.href = cornice.dataset.base + '?' + qs;
         if (pdf) pdf.href = pdf.dataset.base + '?' + qs;
         history.replaceState(null, '', location.pathname + '?' + qs);
-        fetch(riepilogo.dataset.url + '?' + qs, { headers: { 'X-Requested-With': 'fetch' } })
-            .then(r => r.ok ? r.text() : Promise.reject())
-            .then(html => { if (n === richiesta) riepilogo.innerHTML = html; })
-            .catch(() => { });
     }
     form.addEventListener('input', ev => {
         if (ev.target.matches('[data-ricarica]')) return;

@@ -53,3 +53,18 @@ public class DipendenteTests
             d.Assumi(TipoContratto.Apprendistato, "Commercio", "5", new DateOnly(2001, 12, 9), null, 15_000m));
     }
 }
+
+public class MansioneMostrataTests
+{
+    [Fact]
+    public void Posizione_altrimenti_mansione_del_contratto_in_corso()
+    {
+        var d = Fixture.Dipendente(Fixture.Azienda());
+        var oggi = new DateOnly(2026, 12, 1);
+        Assert.Null(d.MansioneIl(oggi));
+        d.Assumi(TipoContratto.TempoIndeterminato, "H011", "IV", new DateOnly(2025, 1, 1), null, 28_000m, mansione: "Magazziniere");
+        Assert.Equal("Magazziniere", d.MansioneIl(oggi));
+        d.ImpostaOrganizzazione(null, "Capo magazzino", null);
+        Assert.Equal("Capo magazzino", d.MansioneIl(oggi));
+    }
+}

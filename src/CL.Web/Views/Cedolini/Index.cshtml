@@ -2,158 +2,234 @@
 @using CL.Domain.Paghe
 @using CL.Domain.BustePaga
 @*
-    Emissione del cedolino: a sinistra tutti i campi (compilati dal portale e modificabili), a destra l'anteprima del
+    Calcolo ed emissione della busta paga: a sinistra tutti i campi (compilati dal portale e modificabili), a destra l'anteprima del
     documento su foglio A4 che si aggiorna mentre si scrive (cedolini.js). Azienda, dipendente e periodo ricaricano la
-    pagina perché cambiano i dati di partenza; gli altri campi aggiornano solo anteprima e riepilogo.
+    pagina perché cambiano i dati di partenza; gli altri campi aggiornano solo l'anteprima.
 *@
 @{
-    ViewData["Title"] = "Calcolo cedolino";
+    ViewData["Title"] = "Calcola busta paga";
     var f = Model.Form;
     var e = Model.Esito;
     string Q(decimal? v) => v is { } x ? x.ToString("0.##") : "";
     var tipi = e?.DelMese(f.Mese).Select(c => c.Tipo).ToList() ?? [];
     var nomeMese = ServizioBustePaga.NomeMese(f.Mese).ToLower();
     var query = Context.Request.QueryString.Value ?? "";
+    // Percorso dentro la card (come nella schermata di emissione fattura): Documenti › Buste paga › Calcola busta paga.
+    ViewData["BreadcrumbNellaPagina"] = true;
+    ViewData["Percorso"] = new List<(string Nome, string? Link)> { ("Documenti", null), ("Buste paga", Url.Action("Index", "BustePaga")) };
+    // Passo aperto all'arrivo: senza dipendente il primo, con il calcolo pronto l'inquadramento.
+    var passoAperto = e is null ? 1 : 2;
+    string Aperto(int n) => n == passoAperto ? "passo-cedolino aperto" : "passo-cedolino";
 }
+@* Campo con l'etichetta sul bordo e l'icona a sinistra. *@
+@{
+    void Numero(string nome, string etichetta, string icona, string step, string? valore, string colonna = "col-sm-6", string? segnaposto = null, string? extra = null)
+    {
+        <div class="@colonna">
+            <div class="campo-cedolino">
+                <label for="@nome">@etichetta</label>
+                <i class="@icona icona" aria-hidden="true"></i>
+                <input name="@nome" id="@nome" type="number" step="@step" min="0" value="@valore" class="form-control" placeholder="@segnaposto" />
+            </div>
+        </div>
+    }
+    void Testa(int n, string id, string titolo)
+    {
+        <button type="button" class="testa-passo" id="@id" aria-expanded="@(n == passoAperto ? "true" : "false")" aria-controls="corpo-@id">
+            <span class="numero">@(n).</span> @titolo
+        </button>
+    }
+    void Conferma()
+    {
+        <div class="piede-passo"><button type="button" class="btn btn-primary btn-conferma" data-conferma>Conferma dati</button></div>
+    }
+}
+
 <div class="cedolino-editor" id="cedolinoEditor">
     <main class="cedolino-editor-main">
-        <header class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+        <partial name="_PageBreadcrumbs" />
+        <header class="testata-cedolino">
             <h1 class="titolo-pagina mb-0">@ViewData["Title"]</h1>
-            <div class="form-check form-switch mb-0">
-                <input class="form-check-input" type="checkbox" role="switch" id="mostraAnteprima" checked aria-controls="anteprimaCedolino" />
-                <label class="form-check-label small" for="mostraAnteprima">Mostra anteprima</label>
-            </div>
+            <label class="interruttore-anteprima" for="mostraAnteprima">
+                <span>Mostra anteprima</span>
+                <span class="form-check form-switch mb-0">
+                    <input class="form-check-input" type="checkbox" role="switch" id="mostraAnteprima" checked aria-controls="anteprimaCedolino" />
+                </span>
+            </label>
         </header>
+        @if (Model.Errore is { } errore)
+        {
+            <div class="alert alert-danger radius-15 mb-4" role="alert">@errore</div>
+        }
 
         <form method="get" asp-action="Index" id="formCedolino" novalidate data-senza-chip>
             @Html.AntiForgeryToken() @* serve solo ai pulsanti di salvataggio (POST); l'anteprima non lo usa *@
             <input type="hidden" name="VariabiliModificate" id="VariabiliModificate" value="@(f.VariabiliModificate ? "true" : "false")" />
 
-            <section class="card radius-15 p-3 p-md-4 mb-3 sezione-cedolino" aria-labelledby="sezDipendente">
-                <h2 class="titolo-sezione-profilo" id="sezDipendente"><span class="numero-sezione">1</span> Dipendente e periodo</h2>
-                <div class="row g-3">
-                    <div class="col-md-6">
-                        <label class="form-label" for="AziendaId">Azienda</label>
-                        <select name="AziendaId" id="AziendaId" asp-items="Model.Aziende" class="form-select" data-ricarica data-azzera="DipendenteId">
-                            <option value="">Seleziona…</option>
-                        </select>
+            <section class="@Aperto(1)" data-passo aria-labelledby="sezDipendente">
+                @{ Testa(1, "sezDipendente", "Dipendente e periodo"); }
+                <div class="corpo-passo" id="corpo-sezDipendente" hidden="@(passoAperto != 1)">
+                    <div class="row g-4">
+                        <div class="col-12">
+                            <div class="campo-cedolino">
+                                <label for="AziendaId">Azienda<span class="obbligatorio">*</span></label>
+                                <i class="ri-building-line icona" aria-hidden="true"></i>
+                                <select name="AziendaId" id="AziendaId" asp-items="Model.Aziende" class="form-select" data-ricarica data-azzera="DipendenteId">
+                                    <option value="">Seleziona…</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="col-12">
+                            <div class="campo-cedolino">
+                                <label for="DipendenteId">Dipendente<span class="obbligatorio">*</span></label>
+                                <i class="ri-user-line icona" aria-hidden="true"></i>
+                                <select name="DipendenteId" id="DipendenteId" asp-items="Model.Dipendenti" class="form-select" data-ricarica disabled="@(f.AziendaId is null)">
+                                    <option value="">Seleziona…</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="col-sm-6">
+                            <div class="campo-cedolino">
+                                <label for="Mese">Mese<span class="obbligatorio">*</span></label>
+                                <i class="ri-calendar-line icona" aria-hidden="true"></i>
+                                <select name="Mese" id="Mese" asp-items="CL.Web.Controllers.CaricaBusteForm.Mesi.Select(m => { m.Selected = m.Value == f.Mese.ToString(); return m; })" class="form-select" data-ricarica></select>
+                            </div>
+                        </div>
+                        <div class="col-sm-6">
+                            <div class="campo-cedolino">
+                                <label for="Anno">Anno<span class="obbligatorio">*</span></label>
+                                <i class="ri-calendar-2-line icona" aria-hidden="true"></i>
+                                <input name="Anno" id="Anno" type="number" min="2025" max="2030" value="@f.Anno" class="form-control" data-ricarica />
+                            </div>
+                        </div>
+                        <div class="col-sm-6">
+                            <div class="campo-cedolino">
+                                <label for="Tipo">Busta paga</label>
+                                <i class="ri-file-list-3-line icona" aria-hidden="true"></i>
+                                <select name="Tipo" id="Tipo" class="form-select" disabled="@(tipi.Count == 0)">
+                                    @foreach (var t in tipi.DefaultIfEmpty(TipoCedolino.Ordinario))
+                                    { <option value="@t" selected="@(t == f.Tipo)">@t.Descrizione()</option> }
+                                </select>
+                            </div>
+                        </div>
                     </div>
-                    <div class="col-md-6">
-                        <label class="form-label" for="DipendenteId">Dipendente</label>
-                        <select name="DipendenteId" id="DipendenteId" asp-items="Model.Dipendenti" class="form-select" data-ricarica disabled="@(f.AziendaId is null)">
-                            <option value="">Seleziona…</option>
-                        </select>
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label" for="Mese">Mese</label>
-                        <select name="Mese" id="Mese" asp-items="CL.Web.Controllers.CaricaBusteForm.Mesi.Select(m => { m.Selected = m.Value == f.Mese.ToString(); return m; })" class="form-select" data-ricarica></select>
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label" for="Anno">Anno</label>
-                        <input name="Anno" id="Anno" type="number" min="2025" max="2030" value="@f.Anno" class="form-control" data-ricarica />
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label" for="Tipo">Cedolino</label>
-                        <select name="Tipo" id="Tipo" class="form-select" disabled="@(tipi.Count == 0)">
-                            @foreach (var t in tipi.DefaultIfEmpty(TipoCedolino.Ordinario))
-                            { <option value="@t" selected="@(t == f.Tipo)">@t.Descrizione()</option> }
-                        </select>
-                    </div>
+                    @if (e is not null) { Conferma(); }
                 </div>
             </section>
 
             @if (e is not null)
             {
                 var r = e.Rapporto;
-                <section class="card radius-15 p-3 p-md-4 mb-3 sezione-cedolino" aria-labelledby="sezInquadramento">
-                    <h2 class="titolo-sezione-profilo" id="sezInquadramento"><span class="numero-sezione">2</span> Inquadramento</h2>
-                    <dl class="valori-cedolino">
-                        <div><dt>CCNL</dt><dd>@e.Ccnl.CodiceCnel · @e.Ccnl.Nome</dd></div>
-                        <div><dt>Livello</dt><dd>@r.Livello</dd></div>
-                        <div><dt>Retribuzione pattuita</dt><dd>@r.RetribuzioneLordaAnnua.ToString("N2") € su @r.MensilitaContratto mensilità</dd></div>
-                        <div><dt>Contratto</dt><dd><a asp-controller="Dipendenti" asp-action="Dettaglio" asp-route-id="@e.Intestazione.DipendenteId" asp-route-sezione="contratto">Apri la scheda</a></dd></div>
-                    </dl>
-                    <div class="row g-3 mt-1">
-                        <div class="col-md-6">
-                            <label class="form-label" for="Qualifica">Qualifica</label>
-                            <select name="Qualifica" id="Qualifica" class="form-select" asp-items="CL.Web.Controllers.CalcoloCedolinoForm.Qualifiche.Select(q => { q.Selected = q.Value == f.Qualifica?.ToString(); return q; })"></select>
+                <section class="@Aperto(2)" data-passo aria-labelledby="sezInquadramento">
+                    @{ Testa(2, "sezInquadramento", "Inquadramento"); }
+                    <div class="corpo-passo" id="corpo-sezInquadramento" hidden="@(passoAperto != 2)">
+                        <dl class="valori-cedolino mb-4">
+                            <div><dt>CCNL</dt><dd>@e.Ccnl.CodiceCnel · @e.Ccnl.Nome</dd></div>
+                            <div><dt>Livello</dt><dd>@r.Livello</dd></div>
+                            <div><dt>Retribuzione pattuita</dt><dd>@r.RetribuzioneLordaAnnua.ToString("N2") € su @r.MensilitaContratto mensilità</dd></div>
+                            <div><dt>Contratto</dt><dd><a asp-controller="Dipendenti" asp-action="Dettaglio" asp-route-id="@e.Intestazione.DipendenteId" asp-route-sezione="contratto">Apri la scheda</a></dd></div>
+                        </dl>
+                        <div class="row g-4">
+                            <div class="col-sm-6">
+                                <div class="campo-cedolino">
+                                    <label for="Qualifica">Qualifica</label>
+                                    <i class="ri-briefcase-line icona" aria-hidden="true"></i>
+                                    <select name="Qualifica" id="Qualifica" class="form-select" asp-items="CL.Web.Controllers.CalcoloCedolinoForm.Qualifiche.Select(q => { q.Selected = q.Value == f.Qualifica?.ToString(); return q; })"></select>
+                                </div>
+                            </div>
+                            @{ Numero("RedditoAnnuoPresunto", "Reddito annuo presunto (€)", "ri-money-euro-circle-line", "1", Q(f.RedditoAnnuoPresunto), "col-md-6", "Stimato dal contratto"); }
                         </div>
-                        <div class="col-md-6">
-                            <label class="form-label" for="RedditoAnnuoPresunto">Reddito annuo presunto (€)</label>
-                            <input name="RedditoAnnuoPresunto" id="RedditoAnnuoPresunto" type="number" step="1" min="0" value="@Q(f.RedditoAnnuoPresunto)" class="form-control" placeholder="Stimato dal contratto" />
-                        </div>
+                        @{ Conferma(); }
                     </div>
                 </section>
 
-                <section class="card radius-15 p-3 p-md-4 mb-3 sezione-cedolino" aria-labelledby="sezVariabili">
-                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
-                        <h2 class="titolo-sezione-profilo mb-0" id="sezVariabili"><span class="numero-sezione">3</span> Variabili di @nomeMese</h2>
-                        @if (f.VariabiliModificate)
-                        {
-                            <a class="small" asp-action="Index" asp-route-AziendaId="@f.AziendaId" asp-route-DipendenteId="@f.DipendenteId" asp-route-Anno="@f.Anno" asp-route-Mese="@f.Mese">Riprendi dalla comunicazione presenze</a>
-                        }
-                    </div>
-                    <p class="small text-body-secondary mt-1 mb-3">@(f.VariabiliModificate ? "Valori corretti a mano: il calcolo usa questi." : "Compilati dalla comunicazione presenze dell'azienda: puoi correggerli.")</p>
-                    <div class="row g-3" data-variabili>
-                        <div class="col-6 col-md-3"><label class="form-label" for="OreStraordinario">Straordinario (ore)</label><input name="OreStraordinario" id="OreStraordinario" type="number" step="0.5" min="0" value="@Q(f.OreStraordinario)" class="form-control" /></div>
-                        <div class="col-6 col-md-3"><label class="form-label" for="OreStraordinarioFestivo">Straord. festivo (ore)</label><input name="OreStraordinarioFestivo" id="OreStraordinarioFestivo" type="number" step="0.5" min="0" value="@Q(f.OreStraordinarioFestivo)" class="form-control" /></div>
-                        <div class="col-6 col-md-3"><label class="form-label" for="OreMalattia">Malattia (ore)</label><input name="OreMalattia" id="OreMalattia" type="number" step="0.5" min="0" value="@Q(f.OreMalattia)" class="form-control" /></div>
-                        <div class="col-6 col-md-3"><label class="form-label" for="OreNonRetribuite">Non retribuite (ore)</label><input name="OreNonRetribuite" id="OreNonRetribuite" type="number" step="0.5" min="0" value="@Q(f.OreNonRetribuite)" class="form-control" /></div>
-                        <div class="col-6 col-md-3"><label class="form-label" for="Premi">Premi (€)</label><input name="Premi" id="Premi" type="number" step="0.01" min="0" value="@Q(f.Premi)" class="form-control" /></div>
-                        <div class="col-6 col-md-3"><label class="form-label" for="Rimborsi">Rimborsi spese (€)</label><input name="Rimborsi" id="Rimborsi" type="number" step="0.01" min="0" value="@Q(f.Rimborsi)" class="form-control" /></div>
-                        <div class="col-6 col-md-3"><label class="form-label" for="Anticipi">Anticipi (€)</label><input name="Anticipi" id="Anticipi" type="number" step="0.01" min="0" value="@Q(f.Anticipi)" class="form-control" /></div>
-                        <div class="col-6 col-md-3"><label class="form-label" for="BuoniPasto">Buoni pasto (n.)</label><input name="BuoniPasto" id="BuoniPasto" type="number" step="1" min="0" max="31" value="@f.BuoniPasto" class="form-control" /></div>
-                    </div>
-                    <div class="row g-3 mt-1">
-                        <div class="col-6 col-md-3"><label class="form-label" for="ValoreBuonoPasto">Valore buono (€)</label><input name="ValoreBuonoPasto" id="ValoreBuonoPasto" type="number" step="0.01" min="0" value="@Q(f.ValoreBuonoPasto)" class="form-control" /></div>
-                        <div class="col-6 col-md-3 d-flex align-items-end"><div class="form-check mb-2"><input class="form-check-input" type="checkbox" name="BuoniCartacei" id="BuoniCartacei" value="true" checked="@f.BuoniCartacei" /><label class="form-check-label" for="BuoniCartacei">Buoni cartacei</label></div></div>
+                <section class="@Aperto(3)" data-passo aria-labelledby="sezVariabili">
+                    @{ Testa(3, "sezVariabili", $"Variabili di {nomeMese}"); }
+                    <div class="corpo-passo" id="corpo-sezVariabili" hidden="@(passoAperto != 3)">
+                        <p class="small text-body-secondary mb-4">
+                            @(f.VariabiliModificate ? "Valori corretti a mano: il calcolo usa questi." : "Compilati dalla comunicazione presenze dell'azienda: puoi correggerli.")
+                            @if (f.VariabiliModificate)
+                            {
+                                <a asp-action="Index" asp-route-AziendaId="@f.AziendaId" asp-route-DipendenteId="@f.DipendenteId" asp-route-Anno="@f.Anno" asp-route-Mese="@f.Mese">Riprendi dalla comunicazione presenze</a>
+                            }
+                        </p>
+                        <div class="row g-4" data-variabili>
+                            @{
+                                Numero("OreStraordinario", "Straordinario (ore)", "ri-time-line", "0.5", Q(f.OreStraordinario));
+                                Numero("OreStraordinarioFestivo", "Straord. festivo (ore)", "ri-time-line", "0.5", Q(f.OreStraordinarioFestivo));
+                                Numero("MaggiorazioniNotturne", "Notturno e turni (€)", "ri-moon-line", "0.01", Q(f.MaggiorazioniNotturne));
+                                Numero("OreMalattia", "Malattia (ore)", "ri-first-aid-kit-line", "0.5", Q(f.OreMalattia));
+                                Numero("OreNonRetribuite", "Non retribuite (ore)", "ri-time-line", "0.5", Q(f.OreNonRetribuite));
+                                Numero("Premi", "Premi (€)", "ri-trophy-line", "0.01", Q(f.Premi));
+                                Numero("Rimborsi", "Rimborsi spese (€)", "ri-refund-2-line", "0.01", Q(f.Rimborsi));
+                                Numero("Anticipi", "Anticipi (€)", "ri-hand-coin-line", "0.01", Q(f.Anticipi));
+                                Numero("BuoniPasto", "Buoni pasto (n.)", "ri-restaurant-line", "1", f.BuoniPasto?.ToString());
+                            }
+                        </div>
+                        <div class="row g-4 mt-0">
+                            @{ Numero("ValoreBuonoPasto", "Valore buono (€)", "ri-coupon-3-line", "0.01", Q(f.ValoreBuonoPasto)); }
+                            <div class="col-sm-6 d-flex align-items-center"><div class="form-check mb-0"><input class="form-check-input" type="checkbox" name="BuoniCartacei" id="BuoniCartacei" value="true" checked="@f.BuoniCartacei" /><label class="form-check-label" for="BuoniCartacei">Buoni cartacei</label></div></div>
+                            <div class="col-sm-6 d-flex align-items-center"><div class="form-check mb-0"><input class="form-check-input" type="checkbox" name="PremiDiRisultato" id="PremiDiRisultato" value="true" checked="@f.PremiDiRisultato" /><label class="form-check-label" for="PremiDiRisultato">Premi di risultato da accordo depositato</label></div></div>
+                        </div>
+                        @{ Conferma(); }
                     </div>
                 </section>
 
-                <section class="card radius-15 p-3 p-md-4 mb-3 sezione-cedolino" aria-labelledby="sezAddizionali">
-                    <h2 class="titolo-sezione-profilo" id="sezAddizionali"><span class="numero-sezione">4</span> Addizionali @(f.Anno - 1) da trattenere</h2>
-                    <div class="row g-3">
-                        <div class="col-md-6"><label class="form-label" for="AddizionaleRegionale">Regionale (€ annui)</label><input name="AddizionaleRegionale" id="AddizionaleRegionale" type="number" step="0.01" min="0" value="@Q(f.AddizionaleRegionale)" class="form-control" /></div>
-                        <div class="col-md-6"><label class="form-label" for="AddizionaleComunale">Comunale (€ annui)</label><input name="AddizionaleComunale" id="AddizionaleComunale" type="number" step="0.01" min="0" value="@Q(f.AddizionaleComunale)" class="form-control" /></div>
+                <section class="@Aperto(4)" data-passo aria-labelledby="sezAddizionali">
+                    @{ Testa(4, "sezAddizionali", $"Addizionali {f.Anno - 1} da trattenere"); }
+                    <div class="corpo-passo" id="corpo-sezAddizionali" hidden="@(passoAperto != 4)">
+                        <div class="row g-4">
+                            @{
+                                Numero("AddizionaleRegionale", "Regionale (€ annui)", "ri-government-line", "0.01", Q(f.AddizionaleRegionale), "col-sm-6");
+                                Numero("AddizionaleComunale", "Comunale (€ annui)", "ri-community-line", "0.01", Q(f.AddizionaleComunale), "col-sm-6");
+                            }
+                        </div>
+                        <p class="small text-body-secondary mt-3 mb-0">Stimate rielaborando l'anno precedente: correggile con i valori del conguaglio se diversi. Si trattengono in 11 rate (acconto comunale in 9 da marzo).</p>
+                        @{ Conferma(); }
                     </div>
-                    <p class="small text-body-secondary mt-2 mb-0">Stimate rielaborando l'anno precedente: correggile con i valori del conguaglio se diversi. Si trattengono in 11 rate (acconto comunale in 9 da marzo).</p>
+                </section>
+
+                <section class="@Aperto(5)" data-passo aria-labelledby="sezAgevolazioni">
+                    @{ Testa(5, "sezAgevolazioni", "Tassazioni agevolate"); }
+                    <div class="corpo-passo" id="corpo-sezAgevolazioni" hidden="@(passoAperto != 5)">
+                        <div class="row g-4">
+                            @{ Numero("RedditoAnnoPrecedente", $"Reddito lavoro dipendente {f.Anno - 1} (€)", "ri-money-euro-circle-line", "0.01", Q(f.RedditoAnnoPrecedente), "col-sm-6"); }
+                            <div class="col-sm-6 d-flex align-items-center"><div class="form-check mb-0"><input class="form-check-input" type="checkbox" name="RinunciaAgevolazioni" id="RinunciaAgevolazioni" value="true" checked="@f.RinunciaAgevolazioni" /><label class="form-check-label" for="RinunciaAgevolazioni">Il dipendente rinuncia per iscritto</label></div></div>
+                        </div>
+                        <p class="small text-body-secondary mt-3 mb-0">5% sugli aumenti da rinnovo CCNL (reddito fino a 33.000 €), 15% su festivo, notturno e turni (fino a 40.000 €, massimo 1.500 € l'anno), 1% sui premi di risultato (fino a 80.000 €, massimo 5.000 €). Il reddito è stimato dall'anno precedente: correggilo se il dipendente ha avuto altri redditi da lavoro.</p>
+                        @{ Conferma(); }
+                    </div>
                 </section>
 
                 @* Salvataggio del PDF tra le buste paga del dipendente: stessi campi del modulo, inviati in POST. *@
-                <section class="card radius-15 p-3 p-md-4 mb-3 sezione-cedolino" aria-labelledby="sezEmissione">
-                    <h2 class="titolo-sezione-profilo" id="sezEmissione"><span class="numero-sezione">5</span> Emissione</h2>
-                    <p class="small text-body-secondary">Il PDF va tra le buste paga di @e.Dipendente: come bozza da controllare, oppure pubblicato subito (riceve un avviso).</p>
-                    <div class="d-flex flex-wrap gap-2 justify-content-end">
-                        <button type="submit" class="btn btn-outline-primary" formmethod="post" formaction="@Url.Action("Salva", new { pubblica = false })"><i class="ri-draft-line" aria-hidden="true"></i> Salva come bozza</button>
-                        <button type="submit" class="btn btn-primary" formmethod="post" formaction="@Url.Action("Salva", new { pubblica = true })"
-                                onclick="return confirm('Pubblicare il cedolino a @e.Dipendente? Lo vedrà tra le sue buste paga.');"><i class="ri-send-plane-line" aria-hidden="true"></i> Pubblica al dipendente</button>
+                <section class="@Aperto(6)" data-passo aria-labelledby="sezEmissione">
+                    @{ Testa(6, "sezEmissione", "Emissione"); }
+                    <div class="corpo-passo" id="corpo-sezEmissione" hidden="@(passoAperto != 6)">
+                        <p class="small text-body-secondary">Il PDF va tra le buste paga di @e.Dipendente: come bozza da controllare, oppure pubblicato subito (riceve un avviso).</p>
+                        <div class="d-flex flex-wrap gap-2 justify-content-end">
+                            <button type="submit" class="btn btn-outline-primary" formmethod="post" formaction="@Url.Action("Salva", new { pubblica = false })"><i class="ri-draft-line" aria-hidden="true"></i> Salva come bozza</button>
+                            <button type="submit" class="btn btn-primary" formmethod="post" formaction="@Url.Action("Salva", new { pubblica = true })"
+                                    onclick="return confirm('Pubblicare la busta paga a @e.Dipendente? Lo vedrà tra le sue buste paga.');"><i class="ri-send-plane-line" aria-hidden="true"></i> Pubblica al dipendente</button>
+                        </div>
                     </div>
                 </section>
             }
         </form>
-
-        <section class="card radius-15 p-3 p-md-4 mb-3" aria-labelledby="sezRiepilogo" aria-live="polite">
-            <h2 class="titolo-sezione-profilo" id="sezRiepilogo">Riepilogo</h2>
-            <div id="riepilogoCedolino" data-url="@Url.Action("Riepilogo")">
-                @if (e is null && Model.Errore is null) { <p class="small text-body-secondary mb-0">Scegli azienda, dipendente e mese per calcolare il cedolino.</p> }
-                else { <partial name="_Riepilogo" model="Model" /> }
-            </div>
-        </section>
     </main>
 
-    <aside class="cedolino-anteprima" id="anteprimaCedolino" aria-label="Anteprima del cedolino">
+    <aside class="cedolino-anteprima" id="anteprimaCedolino" aria-label="Anteprima della busta paga">
         <header>
             <h2>Anteprima</h2>
-            <div class="d-flex align-items-center gap-1">
+            <div class="d-flex align-items-center gap-2">
+                @if (e is not null) { <a href="@Url.Action("Pdf")@query" id="scaricaPdf" class="pdf" data-base="@Url.Action("Pdf")"><i class="ri-file-pdf-2-line" aria-hidden="true"></i> Scarica PDF</a> }
+                <a href="@Url.Action("Anteprima")@query" id="apriAnteprima" target="_blank" rel="noopener" title="Apri in una nuova scheda" aria-label="Apri l'anteprima in una nuova scheda"><i class="ri-external-link-line" aria-hidden="true"></i></a>
                 <button type="button" id="zoomMeno" aria-label="Riduci l'anteprima" title="Riduci">−</button>
                 <button type="button" id="zoomPiu" aria-label="Ingrandisci l'anteprima" title="Ingrandisci">+</button>
-                <a href="@Url.Action("Anteprima")@query" id="apriAnteprima" target="_blank" rel="noopener" title="Apri in una nuova scheda" aria-label="Apri l'anteprima in una nuova scheda"><i class="ri-external-link-line" aria-hidden="true"></i></a>
-                @if (e is not null) { <a href="@Url.Action("Pdf")@query" id="scaricaPdf" class="pdf" data-base="@Url.Action("Pdf")"><i class="ri-file-pdf-2-line" aria-hidden="true"></i> Scarica PDF</a> }
             </div>
         </header>
         <div class="cedolino-anteprima-scroll">
             <div class="cedolino-anteprima-foglio" id="foglioAnteprima">
-                <iframe id="cornice" title="Anteprima del cedolino" data-base="@Url.Action("Anteprima")" src="@Url.Action("Anteprima")@query"></iframe>
+                <iframe id="cornice" title="Anteprima della busta paga" data-base="@Url.Action("Anteprima")" src="@Url.Action("Anteprima")@query"></iframe>
             </div>
         </div>
     </aside>

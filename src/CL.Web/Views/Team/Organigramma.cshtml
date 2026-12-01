@@ -5,6 +5,14 @@
     if (Model.PerConto) ViewData["Percorso"] = new List<(string, string?)> { ("Aziende", Url.Action("Index", "Aziende")), (Model.Azienda, Url.Action("Index", "Onboarding", new { aziendaId = Model.AziendaId })) };
     // Il nodo dell'azienda in cima al grafico mostra il logo (letto da _Nodo).
     if (Model.HaLogo) ViewData["LogoAzienda"] = Url.Action("Logo", "Aziende", new { id = Model.AziendaId });
+    // Il modulo del nuovo team (lo stesso della pagina Team) riporta qui dopo il salvataggio.
+    ViewData["RitornoTeam"] = Context.Request.Path + Context.Request.QueryString;
+    // In fondo ai team, il badge che apre il modulo del nuovo team.
+    var grafico = Model.Grafico();
+    // "Senza team" sempre presente (anche vuoto) quando ci sono team: è dove si trascina chi esce da un team.
+    if (Model.Team.Count > 0 && !grafico.Figli.Any(f => f.Tipo == "team" && f.TeamId is null))
+        grafico.Figli.Add(new NodoGrafico("team", "Senza team", null, "#9AA3AE", null, 0, null, false, []));
+    grafico.Figli.Add(new NodoGrafico("nuovo-team", "Nuovo team", null, "#ffffff", null, null, null, false, []));
 }
 <div class="breadcrumb-titolo d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
     <h1 class="titolo-pagina mb-0">Organigramma</h1>
@@ -24,16 +32,71 @@
 }
 else
 {
+    <p class="small text-body-secondary mb-2"><i class="ri-drag-move-2-line" aria-hidden="true"></i> Trascina una persona su un altro team per spostarla.</p>
     @* Albero direttamente nella pagina, senza card intorno. *@
     <div class="organigramma-contenitore">
         <div class="organigramma" id="organigramma">
-            <ul><partial name="_Nodo" model="Model.Grafico()" view-data="ViewData" /></ul>
+            <ul><partial name="_Nodo" model="grafico" view-data="ViewData" /></ul>
         </div>
     </div>
 }
+@Html.AntiForgeryToken()
+
+@* Modulo del nuovo team (lo stesso della pagina Team), aperto dal badge "Nuovo team". *@
+<div class="modal fade" id="modaleNuovoTeam" tabindex="-1" aria-labelledby="titoloNuovoTeam" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="titoloNuovoTeam">Nuovo team</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Chiudi"></button>
+            </div>
+            <div class="modal-body"><partial name="_FormTeam" model="(Model, (CL.Domain.Organizzazione.Team?)null)" view-data="ViewData" /></div>
+        </div>
+    </div>
+</div>
 
 @section Scripts {
+    <partial name="_ScriptTeam" />
     <script>
+        // Spostamento delle persone tra i team: si trascina la card su un team (badge o persone del team) e si rilascia.
+        (function () {
+            const org = document.getElementById('organigramma');
+            if (!org) return;
+            const token = document.querySelector('input[name=__RequestVerificationToken]')?.value;
+            let trascinata = null;
+            const zona = el => el?.closest('[data-team-zona]');
+            org.querySelectorAll('[data-sposta]').forEach(card => {
+                card.addEventListener('dragstart', e => {
+                    trascinata = card.dataset.sposta;
+                    e.dataTransfer.effectAllowed = 'move';
+                    e.dataTransfer.setData('text/plain', trascinata);
+                    card.classList.add('org-trascinata');
+                });
+                card.addEventListener('dragend', () => {
+                    card.classList.remove('org-trascinata');
+                    org.querySelectorAll('.org-zona-attiva').forEach(z => z.classList.remove('org-zona-attiva'));
+                });
+            });
+            org.addEventListener('dragover', e => {
+                const z = zona(e.target);
+                if (!trascinata || !z) return;
+                e.preventDefault();
+                org.querySelectorAll('.org-zona-attiva').forEach(x => x !== z && x.classList.remove('org-zona-attiva'));
+                z.classList.add('org-zona-attiva');
+            });
+            org.addEventListener('drop', async e => {
+                const z = zona(e.target);
+                if (!trascinata || !z) return;
+                e.preventDefault();
+                const dati = new URLSearchParams({ dipendenteId: trascinata, __RequestVerificationToken: token || '' });
+                if (z.dataset.teamZona) dati.set('teamId', z.dataset.teamZona);
+                trascinata = null;
+                const r = await fetch('@Url.Action("Sposta", "Team")', { method: 'POST', body: dati });
+                if (r.ok) location.reload();
+                else alert(await r.text() || 'Spostamento non riuscito.');
+            });
+        })();
+
         // Zoom del grafico.
         (function () {
             const org = document.getElementById('organigramma');

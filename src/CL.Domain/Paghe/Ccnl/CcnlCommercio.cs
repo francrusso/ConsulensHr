@@ -64,6 +64,7 @@ public static class CcnlCommercio
             new("Fon.Te (previdenza complementare)") { DatorePercentuale = 1.55m, DipendentePercentuale = 0.55m, Base = BaseContributo.RetribuzioneUtileTfr,
                 SoloAderentiFondoPensione = true, Solidarieta10 = true, DeducibileDipendente = true },
         ],
+        DecorrenzaRinnovo = new(2024, 4, 1),
         Fonte = "Rinnovo 22.3.2024 (art. 213), scheda CNEL H011 aggiornata all'accordo del 31.10.2024; CCNL 30.3.2015 per scatti (art. 205), malattia (art. 187), maggiorazioni.",
         // Nel terziario le aliquote INPS di operai e impiegati coincidono: si propone impiegato, quadro per il livello Q.
         QualificaPredefinita = l => l == "Q" ? Qualifica.Quadro : Qualifica.Impiegato,

@@ -53,6 +53,7 @@ public static class CcnlMetalmeccanico
         ],
         ElementoPerequativoAnnuo = 485m,
         MeseElementoPerequativo = 6,
+        DecorrenzaRinnovo = new(2026, 6, 1),
         Fonte = "Accordo di rinnovo del 22.11.2025 (testo in ADAPT University Press, dicembre 2025), verbale IPCA del 16.6.2026; CCNL 5.2.2021 per malattia e maggiorazioni.",
         QualificaPredefinita = l => l switch
         {

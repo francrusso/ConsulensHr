@@ -68,6 +68,7 @@ public static class CcnlCed
             new("Fondo pensione \"Il Mio Domani\"") { DatorePercentuale = 1.55m, DipendentePercentuale = 0.55m, Base = BaseContributo.RetribuzioneUtileTfr,
                 SoloAderentiFondoPensione = true, Solidarieta10 = true, DeducibileDipendente = true },
         ],
+        DecorrenzaRinnovo = new(2025, 9, 1),
         Fonte = "Accordo di rinnovo del 28.7.2025 (Tabella A, artt. 11, 172, 268-270) e CCNL del 9.3.2022 per scatti (art. 166), malattia (artt. 144-149), maggiorazioni; testi su ccnlced.it.",
         QualificaPredefinita = l => l is "QD" or "Q" ? Qualifica.Quadro : Qualifica.Impiegato,
         Alias = new Dictionary<string, string>

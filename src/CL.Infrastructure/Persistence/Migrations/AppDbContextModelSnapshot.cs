@@ -618,12 +618,25 @@ namespace CL.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<bool?>("ContributiDal1996")
+                        .HasColumnType("boolean");
+
                     b.Property<DateOnly>("DataNascita")
                         .HasColumnType("date");
 
                     b.Property<string>("Email")
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");
+
+                    b.Property<string>("Esonero")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateOnly?>("EsoneroAl")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("EsoneroDal")
+                        .HasColumnType("date");
 
                     b.Property<string>("FotoChiave")
                         .HasMaxLength(500)

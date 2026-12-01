@@ -86,6 +86,14 @@ public sealed class Cedolino
     public decimal AddizionaleComunale { get; set; }
     public decimal SommaCuneo { get; set; }
     public decimal TrattamentoIntegrativo { get; set; }
+    /// <summary>Somme tassate con imposta sostitutiva (al netto dei contributi): fuori dall'imponibile IRPEF e dalle addizionali.</summary>
+    public decimal ImponibileAgevolato { get; set; }
+    public decimal ImpostaSostitutiva { get; set; }
+    /// <summary>Compensi lordi del mese ammessi al 15% (notturni, festivi, turni) e al 1% (premi di risultato): servono ai tetti annui.</summary>
+    public decimal NotturniFestiviAgevolati { get; set; }
+    public decimal PremiAgevolati { get; set; }
+    /// <summary>Contributi non dovuti per l'esonero (azienda o dipendente) in questo cedolino.</summary>
+    public decimal Esonero { get; set; }
 
     public decimal QuotaTfr { get; set; }
     public decimal ContributoTfr { get; set; }
@@ -101,7 +109,8 @@ public sealed class Cedolino
     /// <summary>Competenze pagate dall'azienda (escluse le somme fiscali anticipate per conto dell'Erario e i valori figurativi) più oneri, INAIL e TFR.</summary>
     public decimal CostoAzienda => Voci.Where(v => v.Segno == SegnoVoce.Competenza && v.Codice is not CodiciVoce.SommaCuneo
                                                    and not CodiciVoce.TrattamentoIntegrativo and not CodiciVoce.RimborsoIrpef
-                                                   and not CodiciVoce.FringeBenefit and not CodiciVoce.BuoniPasto).Sum(v => v.Importo)
+                                                   and not CodiciVoce.FringeBenefit and not CodiciVoce.BuoniPasto
+                                                   and not CodiciVoce.EsoneroDipendente).Sum(v => v.Importo)
                                    + ContributiDatore + Inail + QuotaTfr - ContributoTfr;
 
     /// <summary>Progressivi dell'anno dopo questo cedolino (servono al mese successivo e al conguaglio).</summary>
@@ -125,6 +134,7 @@ public static class CodiciVoce
     public const string MalattiaAzienda = "0062";
     public const string Straordinario = "0100";
     public const string StraordinarioFestivo = "0101";
+    public const string MaggiorazioniNotturne = "0102";
     public const string Premi = "0200";
     public const string ElementoPerequativo = "0210";
     public const string Tredicesima = "0300";
@@ -137,11 +147,15 @@ public static class CodiciVoce
     public const string RimborsoIrpef = "0620";
     public const string ContributiInps = "1000";
     public const string ContributoAggiuntivo = "1001";
+    public const string EsoneroDipendente = "1005";
     public const string ContributiContrattuali = "1010";
     public const string FondoPensione = "1020";
     public const string Irpef = "2000";
     public const string ConguaglioIrpef = "2001";
     public const string AddizionaleRegionale = "2100";
+    public const string SostitutivaRinnovi = "2200";
+    public const string SostitutivaNotturniFestivi = "2201";
+    public const string SostitutivaPremi = "2202";
     public const string AddizionaleComunaleSaldo = "2110";
     public const string AddizionaleComunaleAcconto = "2111";
     public const string Anticipi = "3000";
@@ -171,4 +185,11 @@ public sealed record ProgressiviAnnui
     public decimal AddizionaliTrattenute { get; init; }
     public decimal Netto { get; init; }
     public decimal Lordo { get; init; }
+    public decimal ImpostaSostitutiva { get; init; }
+    public decimal NotturniFestiviAgevolati { get; init; }
+    public decimal PremiAgevolati { get; init; }
+    /// <summary>Esonero già usato nel mese <see cref="MeseEsonero"/> (il tetto mensile vale anche per tredicesima e quattordicesima).</summary>
+    public int MeseEsonero { get; init; }
+    public decimal EsoneroNelMese { get; init; }
+    public decimal Esonero { get; init; }
 }
