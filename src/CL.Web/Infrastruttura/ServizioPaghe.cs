@@ -20,6 +20,29 @@ public sealed record OpzioniCalcolo
     /// <summary>Addizionali dell'anno precedente da trattenere: se mancano le stima il motore simulando l'anno precedente.</summary>
     public decimal? AddizionaleRegionalePrecedente { get; init; }
     public decimal? AddizionaleComunalePrecedente { get; init; }
+    /// <summary>Variabili del mese scritte (o corrette) dal consulente: se mancano si prendono dalla comunicazione presenze.</summary>
+    public VariabiliMese? Variabili { get; init; }
+}
+
+/// <summary>Le variabili del mese modificabili nella schermata del cedolino.</summary>
+public sealed record VariabiliMese(decimal OreStraordinario, decimal OreStraordinarioFestivo, decimal OreNonRetribuite, decimal OreMalattia,
+    int BuoniPasto, decimal Premi, decimal Rimborsi, decimal Anticipi);
+
+/// <summary>Dati anagrafici e di posizione stampati nell'intestazione del cedolino.</summary>
+public sealed record IntestazioneCedolino
+{
+    public Guid AziendaId { get; init; }
+    public Guid DipendenteId { get; init; }
+    public bool LogoAzienda { get; init; }
+    public string? SedeAzienda { get; init; }
+    public string PartitaIva { get; init; } = "";
+    public string? MatricolaInps { get; init; }
+    public string? PatInail { get; init; }
+    public DateOnly DataNascita { get; init; }
+    public string? Iban { get; init; }
+    public string? Mansione { get; init; }
+    public string LivelloContratto { get; init; } = "";
+    public string TipoContratto { get; init; } = "";
 }
 
 /// <summary>Esito del calcolo: i cedolini dell'anno fino al mese scelto e i dati usati, per mostrarli al consulente.</summary>
@@ -27,6 +50,12 @@ public sealed record EsitoCalcolo(
     string Dipendente, string Azienda, string? Matricola, string CodiceFiscale, DefinizioneCcnl Ccnl, DatiRapporto Rapporto,
     DatiAzienda DatiAzienda, DatiFiscali Fisco, IReadOnlyList<Cedolino> Anno, IReadOnlyList<string> Note)
 {
+    public required IntestazioneCedolino Intestazione { get; init; }
+    /// <summary>Variabili usate per il mese scelto (dalla comunicazione o dal consulente): riempiono i campi della schermata.</summary>
+    public required VariabiliMese Variabili { get; init; }
+    public decimal AddizionaleRegionalePrecedente => Fisco.Addizionali.Regionale;
+    public decimal AddizionaleComunalePrecedente => Fisco.Addizionali.ComunaleSaldo;
+
     public IEnumerable<Cedolino> DelMese(int mese) => Anno.Where(c => c.Mese == mese);
 }
 
@@ -112,23 +141,31 @@ public sealed class ServizioPaghe(AppDbContext db)
         var comunicazioni = await db.ComunicazioniPresenze.AsNoTracking()
             .Where(c => c.AziendaId == d.AziendaId && (c.Anno == anno || c.Anno == anno - 1)).ToListAsync();
         var ricorrenti = await db.TrattenuteBenefit.AsNoTracking().Where(t => t.DipendenteId == d.Id).ToListAsync();
+        // Per il mese scelto valgono le variabili scritte dal consulente; per gli altri mesi quelle comunicate dall'azienda.
+        VariabiliMese Variabili(int a, int m)
+        {
+            if (a == anno && m == mese && opzioni.Variabili is { } scritte) return scritte;
+            var riga = comunicazioni.FirstOrDefault(c => c.Anno == a && c.Mese == m)?.Righe.FirstOrDefault(r => r.DipendenteId == d.Id);
+            return new VariabiliMese(riga?.OreStraordinario ?? 0, riga?.OreStraordinarioFestivo ?? 0, riga?.OreNonRetribuite ?? 0,
+                riga?.OreMalattia ?? 0, riga?.BuoniPasto ?? 0, riga?.Premi ?? 0, riga?.Rimborsi ?? 0, riga?.Anticipi ?? 0);
+        }
         VociVariabili Voci(int a, int m)
         {
-            var com = comunicazioni.FirstOrDefault(c => c.Anno == a && c.Mese == m);
-            var riga = com?.Righe.FirstOrDefault(r => r.DipendenteId == d.Id);
             var meta = new DateOnly(a, m, 15);
+            var v = Variabili(a, m);
             return new VociVariabili
             {
-                OreStraordinario = riga?.OreStraordinario ?? 0, OreStraordinarioFestivo = riga?.OreStraordinarioFestivo ?? 0,
-                OreNonRetribuite = riga?.OreNonRetribuite ?? 0, OreMalattia = riga?.OreMalattia ?? 0,
-                BuoniPasto = riga?.BuoniPasto ?? 0, ValoreBuonoPasto = opzioni.ValoreBuonoPasto, BuoniPastoElettronici = opzioni.BuoniPastoElettronici,
-                Premi = riga?.Premi ?? 0, Rimborsi = riga?.Rimborsi ?? 0, Anticipi = riga?.Anticipi ?? 0,
+                OreStraordinario = v.OreStraordinario, OreStraordinarioFestivo = v.OreStraordinarioFestivo,
+                OreNonRetribuite = v.OreNonRetribuite, OreMalattia = v.OreMalattia,
+                BuoniPasto = v.BuoniPasto, ValoreBuonoPasto = opzioni.ValoreBuonoPasto, BuoniPastoElettronici = opzioni.BuoniPastoElettronici,
+                Premi = v.Premi, Rimborsi = v.Rimborsi, Anticipi = v.Anticipi,
                 Ricorrenti = ricorrenti.Where(t => t.AttivaIl(meta) && t.ImportoMensile > 0)
                     .Select(t => new VoceRicorrente(t.Tipo, t.Titolo, t.ImportoMensile!.Value)).ToList(),
             };
         }
         var com0 = comunicazioni.FirstOrDefault(c => c.Anno == anno && c.Mese == mese);
-        if (com0 is null) note.Add("L'azienda non ha comunicato le presenze del mese: il cedolino è senza variabili.");
+        if (opzioni.Variabili is not null) note.Add("Variabili del mese corrette nella schermata: il calcolo usa quelle, non la comunicazione presenze.");
+        else if (com0 is null) note.Add("L'azienda non ha comunicato le presenze del mese: il cedolino è senza variabili.");
         else if (com0.Stato == StatoComunicazione.Bozza) note.Add("Comunicazione presenze del mese ancora in bozza: le ore di assenza saranno fotografate all'invio.");
 
         // Addizionali dell'anno precedente: indicate dal consulente o stimate rielaborando l'anno prima.
@@ -155,6 +192,16 @@ public sealed class ServizioPaghe(AppDbContext db)
         if (regione is { } reg && AddizionaliRegionali.RegolaDi(reg, anno).Nota is { } nr) note.Add($"Addizionale regionale {reg.Nome()}: {nr}");
 
         var cedolini = ElaborazioneAnnua.Elabora(anno, mese, rapporto, datiAzienda, fisco, m => Voci(anno, m));
-        return new EsitoCalcolo(d.NomeCompleto, azienda.RagioneSociale, d.Matricola, d.CodiceFiscale.Valore, ccnl, rapporto, datiAzienda, fisco, cedolini, note);
+        return new EsitoCalcolo(d.NomeCompleto, azienda.RagioneSociale, d.Matricola, d.CodiceFiscale.Valore, ccnl, rapporto, datiAzienda, fisco, cedolini, note)
+        {
+            Variabili = Variabili(anno, mese),
+            Intestazione = new IntestazioneCedolino
+            {
+                AziendaId = azienda.Id, DipendenteId = d.Id, LogoAzienda = azienda.LogoChiave is not null, SedeAzienda = azienda.SedeCompleta,
+                PartitaIva = azienda.PartitaIva.Valore, MatricolaInps = profiloAzienda?.MatricolaInps, PatInail = profiloAzienda?.InailPat,
+                DataNascita = d.DataNascita, Iban = profilo?.Iban?.Valore ?? d.Iban?.Valore, Mansione = contratto.Mansione,
+                LivelloContratto = contratto.Livello, TipoContratto = contratto.Tipo.Descrizione(),
+            },
+        };
     }
 }

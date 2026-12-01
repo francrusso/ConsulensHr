@@ -205,3 +205,28 @@ del server finiscono in `factory.ErroriServer`, utile per capire un errore 500.
 - **Librerie client** in `wwwroot/lib`: jQuery, Bootstrap (bundle), ApexCharts. Plugin in `wwwroot/assets/plugins`:
   Select2, SimpleBar, MetisMenu.
 - **Documenti caricati** solo nell'archivio (`Archivio:Percorso`), mai in `wwwroot` e mai nel repository.
+
+## Dati di prova
+
+Il comando `--dati-di-prova` lavora sul database configurato (con il profilo `http` quello degli user-secrets, cioè
+Supabase di sviluppo) e poi esce senza avviare il sito:
+
+```bash
+dotnet run --project src/CL.Web --launch-profile http -- --dati-di-prova            # conta soltanto
+dotnet run --project src/CL.Web --launch-profile http -- --dati-di-prova --azzera   # elimina TUTTE le aziende e i loro dati
+dotnet run --project src/CL.Web --launch-profile http -- --dati-di-prova --crea     # crea l'azienda fittizia
+```
+
+`--azzera` usa la stessa eliminazione definitiva della pagina Aziende (personale, contratti, buste paga, CU, documenti,
+presenze, accessi di referenti e dipendenti, file nell'archivio); gli utenti dello studio restano. `--crea` crea
+"Bottega Aurora S.r.l." (commercio, Milano) con 5 dipendenti di casi diversi, comunicazioni presenze 2026 e una cessione
+del quinto, assegnata a tutti i consulenti. Codici fiscali e IBAN sono inventati (IBAN della banca inesistente 99999).
+Il codice è in `src/CL.Web/Infrastruttura/DatiDiProva.cs`.
+
+Accessi di prova con password (referente dell'azienda fittizia e dipendente Giulia Bianchi): la password si passa nella
+variabile d'ambiente `CL_PASSWORD_PROVA`, così non finisce nel repository. Se l'utente esiste già, aggiorna password e
+collegamenti.
+
+```bash
+CL_PASSWORD_PROVA='…' dotnet run --project src/CL.Web --launch-profile http -- --dati-di-prova --referente referente@esempio.it --dipendente dipendente@esempio.it
+```

@@ -226,12 +226,15 @@ public sealed class AssenzeWebTests : IDisposable
         var anno = DateTime.Today.Year;
         Assert.DoesNotContain("Residui anno precedente</a>", await hr.GetStringAsync("/Assenze")); // niente più pagina nel menù
         var scheda = WebUtility.HtmlDecode(await hr.GetStringAsync($"/Dipendenti/Dettaglio/{_dipId}?sezione=ferie"));
-        Assert.Contains("Residui anno precedente", scheda);
+        Assert.Contains("Aggiungi residui anni precedenti", scheda); // card chiusa: il pulsante apre i campi
         var r = await hr.InviaForm($"/Dipendenti/Dettaglio/{_dipId}", "/Assenze/ImpostaResidui", new()
         {
             ["dipendenteId"] = _dipId.ToString(), ["anno"] = anno.ToString(), ["ferie"] = "12", ["rol"] = "4",
         });
-        Assert.Contains($"Residui di inizio {anno} salvati", WebUtility.HtmlDecode(await r.Content.ReadAsStringAsync()));
+        var dopo = WebUtility.HtmlDecode(await r.Content.ReadAsStringAsync());
+        Assert.Contains($"Residui di inizio {anno} salvati", dopo);
+        Assert.DoesNotContain("Aggiungi residui anni precedenti", dopo); // con i residui si vedono i valori e "Modifica"
+        Assert.Contains("12 h", dopo);
         var saldi = await _app.ConDb(db => db.SaldiIniziali.Where(x => x.DipendenteId == _dipId).ToListAsync());
         Assert.Equal(12m, saldi.Single(x => x.Tipo == TipoAssenza.Ferie).Ore);
     }

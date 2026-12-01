@@ -1,0 +1,27 @@
+@model CL.Web.Controllers.CalcoloCedolinoViewModel
+@* Riepilogo sotto i campi: netto, costo azienda e avvisi; si ricarica (Riepilogo) a ogni modifica insieme all'anteprima. *@
+@{
+    var c = Model.Cedolino;
+    var e = Model.Esito;
+    string E(decimal v) => v.ToString("N2");
+}
+@if (Model.Errore is { } errore)
+{
+    <div class="alert alert-danger radius-15 mb-0" role="alert">@errore</div>
+}
+else if (c is not null && e is not null)
+{
+    <div class="riepilogo-cedolino">
+        <div><span>Lordo</span><strong>@E(c.Lordo) €</strong></div>
+        <div><span>Trattenute</span><strong>@E(c.TotaleTrattenute) €</strong></div>
+        <div class="netto"><span>Netto</span><strong>@E(c.Netto) €</strong></div>
+        <div><span>Costo azienda</span><strong>@E(c.CostoAzienda) €</strong></div>
+    </div>
+    @* Solo gli avvisi veri del calcolo (es. retribuzione sotto i minimi): le note informative non si mostrano. *@
+    @if (c.Avvisi.Count > 0)
+    {
+        <div class="alert alert-warning radius-15 small mt-3 mb-0" role="status">
+            <ul class="mb-0 ps-3">@foreach (var a in c.Avvisi.Distinct()) { <li>@a</li> }</ul>
+        </div>
+    }
+}

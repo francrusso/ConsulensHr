@@ -1,241 +1,164 @@
 @model CL.Web.Controllers.CalcoloCedolinoViewModel
 @using CL.Domain.Paghe
 @using CL.Domain.BustePaga
-@using CL.Domain.Paghe.Normativa
+@*
+    Emissione del cedolino: a sinistra tutti i campi (compilati dal portale e modificabili), a destra l'anteprima del
+    documento su foglio A4 che si aggiorna mentre si scrive (cedolini.js). Azienda, dipendente e periodo ricaricano la
+    pagina perché cambiano i dati di partenza; gli altri campi aggiornano solo anteprima e riepilogo.
+*@
 @{
     ViewData["Title"] = "Calcolo cedolino";
     var f = Model.Form;
     var e = Model.Esito;
-    string E(decimal v) => v.ToString("N2");
     string Q(decimal? v) => v is { } x ? x.ToString("0.##") : "";
+    var tipi = e?.DelMese(f.Mese).Select(c => c.Tipo).ToList() ?? [];
+    var nomeMese = ServizioBustePaga.NomeMese(f.Mese).ToLower();
+    var query = Context.Request.QueryString.Value ?? "";
 }
-<div class="breadcrumb-titolo mb-3 no-print">
-    <div>
-        <h1 class="titolo-pagina mb-0">@ViewData["Title"]</h1>
-        <p class="text-muted small mb-0">Motore paghe, CCNL gestiti: @string.Join(", ", CL.Domain.Paghe.Ccnl.CatalogoCcnl.Tutti.Select(c => $"{c.CodiceCnel} {c.Nome}")). Parametri INPS e fiscali 2025-2026.</p>
-    </div>
+<div class="cedolino-editor" id="cedolinoEditor">
+    <main class="cedolino-editor-main">
+        <header class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+            <h1 class="titolo-pagina mb-0">@ViewData["Title"]</h1>
+            <div class="form-check form-switch mb-0">
+                <input class="form-check-input" type="checkbox" role="switch" id="mostraAnteprima" checked aria-controls="anteprimaCedolino" />
+                <label class="form-check-label small" for="mostraAnteprima">Mostra anteprima</label>
+            </div>
+        </header>
+
+        <form method="get" asp-action="Index" id="formCedolino" novalidate data-senza-chip>
+            @Html.AntiForgeryToken() @* serve solo ai pulsanti di salvataggio (POST); l'anteprima non lo usa *@
+            <input type="hidden" name="VariabiliModificate" id="VariabiliModificate" value="@(f.VariabiliModificate ? "true" : "false")" />
+
+            <section class="card radius-15 p-3 p-md-4 mb-3 sezione-cedolino" aria-labelledby="sezDipendente">
+                <h2 class="titolo-sezione-profilo" id="sezDipendente"><span class="numero-sezione">1</span> Dipendente e periodo</h2>
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label" for="AziendaId">Azienda</label>
+                        <select name="AziendaId" id="AziendaId" asp-items="Model.Aziende" class="form-select" data-ricarica data-azzera="DipendenteId">
+                            <option value="">Seleziona…</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="DipendenteId">Dipendente</label>
+                        <select name="DipendenteId" id="DipendenteId" asp-items="Model.Dipendenti" class="form-select" data-ricarica disabled="@(f.AziendaId is null)">
+                            <option value="">Seleziona…</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="Mese">Mese</label>
+                        <select name="Mese" id="Mese" asp-items="CL.Web.Controllers.CaricaBusteForm.Mesi.Select(m => { m.Selected = m.Value == f.Mese.ToString(); return m; })" class="form-select" data-ricarica></select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="Anno">Anno</label>
+                        <input name="Anno" id="Anno" type="number" min="2025" max="2030" value="@f.Anno" class="form-control" data-ricarica />
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="Tipo">Cedolino</label>
+                        <select name="Tipo" id="Tipo" class="form-select" disabled="@(tipi.Count == 0)">
+                            @foreach (var t in tipi.DefaultIfEmpty(TipoCedolino.Ordinario))
+                            { <option value="@t" selected="@(t == f.Tipo)">@t.Descrizione()</option> }
+                        </select>
+                    </div>
+                </div>
+            </section>
+
+            @if (e is not null)
+            {
+                var r = e.Rapporto;
+                <section class="card radius-15 p-3 p-md-4 mb-3 sezione-cedolino" aria-labelledby="sezInquadramento">
+                    <h2 class="titolo-sezione-profilo" id="sezInquadramento"><span class="numero-sezione">2</span> Inquadramento</h2>
+                    <dl class="valori-cedolino">
+                        <div><dt>CCNL</dt><dd>@e.Ccnl.CodiceCnel · @e.Ccnl.Nome</dd></div>
+                        <div><dt>Livello</dt><dd>@r.Livello</dd></div>
+                        <div><dt>Retribuzione pattuita</dt><dd>@r.RetribuzioneLordaAnnua.ToString("N2") € su @r.MensilitaContratto mensilità</dd></div>
+                        <div><dt>Contratto</dt><dd><a asp-controller="Dipendenti" asp-action="Dettaglio" asp-route-id="@e.Intestazione.DipendenteId" asp-route-sezione="contratto">Apri la scheda</a></dd></div>
+                    </dl>
+                    <div class="row g-3 mt-1">
+                        <div class="col-md-6">
+                            <label class="form-label" for="Qualifica">Qualifica</label>
+                            <select name="Qualifica" id="Qualifica" class="form-select" asp-items="CL.Web.Controllers.CalcoloCedolinoForm.Qualifiche.Select(q => { q.Selected = q.Value == f.Qualifica?.ToString(); return q; })"></select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="RedditoAnnuoPresunto">Reddito annuo presunto (€)</label>
+                            <input name="RedditoAnnuoPresunto" id="RedditoAnnuoPresunto" type="number" step="1" min="0" value="@Q(f.RedditoAnnuoPresunto)" class="form-control" placeholder="Stimato dal contratto" />
+                        </div>
+                    </div>
+                </section>
+
+                <section class="card radius-15 p-3 p-md-4 mb-3 sezione-cedolino" aria-labelledby="sezVariabili">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                        <h2 class="titolo-sezione-profilo mb-0" id="sezVariabili"><span class="numero-sezione">3</span> Variabili di @nomeMese</h2>
+                        @if (f.VariabiliModificate)
+                        {
+                            <a class="small" asp-action="Index" asp-route-AziendaId="@f.AziendaId" asp-route-DipendenteId="@f.DipendenteId" asp-route-Anno="@f.Anno" asp-route-Mese="@f.Mese">Riprendi dalla comunicazione presenze</a>
+                        }
+                    </div>
+                    <p class="small text-body-secondary mt-1 mb-3">@(f.VariabiliModificate ? "Valori corretti a mano: il calcolo usa questi." : "Compilati dalla comunicazione presenze dell'azienda: puoi correggerli.")</p>
+                    <div class="row g-3" data-variabili>
+                        <div class="col-6 col-md-3"><label class="form-label" for="OreStraordinario">Straordinario (ore)</label><input name="OreStraordinario" id="OreStraordinario" type="number" step="0.5" min="0" value="@Q(f.OreStraordinario)" class="form-control" /></div>
+                        <div class="col-6 col-md-3"><label class="form-label" for="OreStraordinarioFestivo">Straord. festivo (ore)</label><input name="OreStraordinarioFestivo" id="OreStraordinarioFestivo" type="number" step="0.5" min="0" value="@Q(f.OreStraordinarioFestivo)" class="form-control" /></div>
+                        <div class="col-6 col-md-3"><label class="form-label" for="OreMalattia">Malattia (ore)</label><input name="OreMalattia" id="OreMalattia" type="number" step="0.5" min="0" value="@Q(f.OreMalattia)" class="form-control" /></div>
+                        <div class="col-6 col-md-3"><label class="form-label" for="OreNonRetribuite">Non retribuite (ore)</label><input name="OreNonRetribuite" id="OreNonRetribuite" type="number" step="0.5" min="0" value="@Q(f.OreNonRetribuite)" class="form-control" /></div>
+                        <div class="col-6 col-md-3"><label class="form-label" for="Premi">Premi (€)</label><input name="Premi" id="Premi" type="number" step="0.01" min="0" value="@Q(f.Premi)" class="form-control" /></div>
+                        <div class="col-6 col-md-3"><label class="form-label" for="Rimborsi">Rimborsi spese (€)</label><input name="Rimborsi" id="Rimborsi" type="number" step="0.01" min="0" value="@Q(f.Rimborsi)" class="form-control" /></div>
+                        <div class="col-6 col-md-3"><label class="form-label" for="Anticipi">Anticipi (€)</label><input name="Anticipi" id="Anticipi" type="number" step="0.01" min="0" value="@Q(f.Anticipi)" class="form-control" /></div>
+                        <div class="col-6 col-md-3"><label class="form-label" for="BuoniPasto">Buoni pasto (n.)</label><input name="BuoniPasto" id="BuoniPasto" type="number" step="1" min="0" max="31" value="@f.BuoniPasto" class="form-control" /></div>
+                    </div>
+                    <div class="row g-3 mt-1">
+                        <div class="col-6 col-md-3"><label class="form-label" for="ValoreBuonoPasto">Valore buono (€)</label><input name="ValoreBuonoPasto" id="ValoreBuonoPasto" type="number" step="0.01" min="0" value="@Q(f.ValoreBuonoPasto)" class="form-control" /></div>
+                        <div class="col-6 col-md-3 d-flex align-items-end"><div class="form-check mb-2"><input class="form-check-input" type="checkbox" name="BuoniCartacei" id="BuoniCartacei" value="true" checked="@f.BuoniCartacei" /><label class="form-check-label" for="BuoniCartacei">Buoni cartacei</label></div></div>
+                    </div>
+                </section>
+
+                <section class="card radius-15 p-3 p-md-4 mb-3 sezione-cedolino" aria-labelledby="sezAddizionali">
+                    <h2 class="titolo-sezione-profilo" id="sezAddizionali"><span class="numero-sezione">4</span> Addizionali @(f.Anno - 1) da trattenere</h2>
+                    <div class="row g-3">
+                        <div class="col-md-6"><label class="form-label" for="AddizionaleRegionale">Regionale (€ annui)</label><input name="AddizionaleRegionale" id="AddizionaleRegionale" type="number" step="0.01" min="0" value="@Q(f.AddizionaleRegionale)" class="form-control" /></div>
+                        <div class="col-md-6"><label class="form-label" for="AddizionaleComunale">Comunale (€ annui)</label><input name="AddizionaleComunale" id="AddizionaleComunale" type="number" step="0.01" min="0" value="@Q(f.AddizionaleComunale)" class="form-control" /></div>
+                    </div>
+                    <p class="small text-body-secondary mt-2 mb-0">Stimate rielaborando l'anno precedente: correggile con i valori del conguaglio se diversi. Si trattengono in 11 rate (acconto comunale in 9 da marzo).</p>
+                </section>
+
+                @* Salvataggio del PDF tra le buste paga del dipendente: stessi campi del modulo, inviati in POST. *@
+                <section class="card radius-15 p-3 p-md-4 mb-3 sezione-cedolino" aria-labelledby="sezEmissione">
+                    <h2 class="titolo-sezione-profilo" id="sezEmissione"><span class="numero-sezione">5</span> Emissione</h2>
+                    <p class="small text-body-secondary">Il PDF va tra le buste paga di @e.Dipendente: come bozza da controllare, oppure pubblicato subito (riceve un avviso).</p>
+                    <div class="d-flex flex-wrap gap-2 justify-content-end">
+                        <button type="submit" class="btn btn-outline-primary" formmethod="post" formaction="@Url.Action("Salva", new { pubblica = false })"><i class="ri-draft-line" aria-hidden="true"></i> Salva come bozza</button>
+                        <button type="submit" class="btn btn-primary" formmethod="post" formaction="@Url.Action("Salva", new { pubblica = true })"
+                                onclick="return confirm('Pubblicare il cedolino a @e.Dipendente? Lo vedrà tra le sue buste paga.');"><i class="ri-send-plane-line" aria-hidden="true"></i> Pubblica al dipendente</button>
+                    </div>
+                </section>
+            }
+        </form>
+
+        <section class="card radius-15 p-3 p-md-4 mb-3" aria-labelledby="sezRiepilogo" aria-live="polite">
+            <h2 class="titolo-sezione-profilo" id="sezRiepilogo">Riepilogo</h2>
+            <div id="riepilogoCedolino" data-url="@Url.Action("Riepilogo")">
+                @if (e is null && Model.Errore is null) { <p class="small text-body-secondary mb-0">Scegli azienda, dipendente e mese per calcolare il cedolino.</p> }
+                else { <partial name="_Riepilogo" model="Model" /> }
+            </div>
+        </section>
+    </main>
+
+    <aside class="cedolino-anteprima" id="anteprimaCedolino" aria-label="Anteprima del cedolino">
+        <header>
+            <h2>Anteprima</h2>
+            <div class="d-flex align-items-center gap-1">
+                <button type="button" id="zoomMeno" aria-label="Riduci l'anteprima" title="Riduci">−</button>
+                <button type="button" id="zoomPiu" aria-label="Ingrandisci l'anteprima" title="Ingrandisci">+</button>
+                <a href="@Url.Action("Anteprima")@query" id="apriAnteprima" target="_blank" rel="noopener" title="Apri in una nuova scheda" aria-label="Apri l'anteprima in una nuova scheda"><i class="ri-external-link-line" aria-hidden="true"></i></a>
+                @if (e is not null) { <a href="@Url.Action("Pdf")@query" id="scaricaPdf" class="pdf" data-base="@Url.Action("Pdf")"><i class="ri-file-pdf-2-line" aria-hidden="true"></i> Scarica PDF</a> }
+            </div>
+        </header>
+        <div class="cedolino-anteprima-scroll">
+            <div class="cedolino-anteprima-foglio" id="foglioAnteprima">
+                <iframe id="cornice" title="Anteprima del cedolino" data-base="@Url.Action("Anteprima")" src="@Url.Action("Anteprima")@query"></iframe>
+            </div>
+        </div>
+    </aside>
 </div>
 
-<form method="get" asp-action="Index" class="card radius-15 p-4 mb-3 no-print" aria-label="Dati del calcolo">
-    <div class="row g-3 align-items-end">
-        <div class="col-md-4">
-            <label class="form-label" for="AziendaId">Azienda</label>
-            <select name="AziendaId" id="AziendaId" asp-items="Model.Aziende" class="form-select" onchange="this.form.DipendenteId.value='';this.form.submit()">
-                <option value="">Seleziona…</option>
-            </select>
-        </div>
-        <div class="col-md-4">
-            <label class="form-label" for="DipendenteId">Dipendente</label>
-            <select name="DipendenteId" id="DipendenteId" asp-items="Model.Dipendenti" class="form-select" disabled="@(f.AziendaId is null)">
-                <option value="">Seleziona…</option>
-            </select>
-        </div>
-        <div class="col-md-2">
-            <label class="form-label" for="Mese">Mese</label>
-            <select name="Mese" id="Mese" asp-items="CL.Web.Controllers.CaricaBusteForm.Mesi.Select(m => { m.Selected = m.Value == f.Mese.ToString(); return m; })" class="form-select"></select>
-        </div>
-        <div class="col-md-2">
-            <label class="form-label" for="Anno">Anno</label>
-            <input name="Anno" id="Anno" type="number" min="2025" max="2030" value="@f.Anno" class="form-control" />
-        </div>
-    </div>
-    <details class="mt-3" open="@(f.Qualifica is not null || f.ValoreBuonoPasto is not null || f.RedditoAnnuoPresunto is not null || f.AddizionaleRegionale is not null || f.AddizionaleComunale is not null)">
-        <summary class="small">Opzioni del consulente</summary>
-        <div class="row g-3 mt-1">
-            <div class="col-md-2">
-                <label class="form-label" for="Qualifica">Qualifica</label>
-                <select name="Qualifica" id="Qualifica" class="form-select" asp-items="CL.Web.Controllers.CalcoloCedolinoForm.Qualifiche.Select(q => { q.Selected = q.Value == f.Qualifica?.ToString(); return q; })">
-                    <option value="">Dal CCNL</option>
-                </select>
-            </div>
-            <div class="col-md-2">
-                <label class="form-label" for="ValoreBuonoPasto">Valore buono pasto (€)</label>
-                <input name="ValoreBuonoPasto" id="ValoreBuonoPasto" type="number" step="0.01" min="0" value="@Q(f.ValoreBuonoPasto)" class="form-control" />
-                <div class="form-check mt-1"><input class="form-check-input" type="checkbox" name="BuoniCartacei" id="BuoniCartacei" value="true" checked="@f.BuoniCartacei" /><label class="form-check-label small" for="BuoniCartacei">Cartacei</label></div>
-            </div>
-            <div class="col-md-3">
-                <label class="form-label" for="RedditoAnnuoPresunto">Reddito annuo presunto (€)</label>
-                <input name="RedditoAnnuoPresunto" id="RedditoAnnuoPresunto" type="number" step="1" min="0" value="@Q(f.RedditoAnnuoPresunto)" class="form-control" placeholder="Stimato dal contratto" />
-            </div>
-            <div class="col-md-2">
-                <label class="form-label" for="AddizionaleRegionale">Add. regionale @(f.Anno - 1) (€)</label>
-                <input name="AddizionaleRegionale" id="AddizionaleRegionale" type="number" step="0.01" min="0" value="@Q(f.AddizionaleRegionale)" class="form-control" placeholder="Stimata" />
-            </div>
-            <div class="col-md-3">
-                <label class="form-label" for="AddizionaleComunale">Add. comunale @(f.Anno - 1) (€)</label>
-                <input name="AddizionaleComunale" id="AddizionaleComunale" type="number" step="0.01" min="0" value="@Q(f.AddizionaleComunale)" class="form-control" placeholder="Stimata" />
-            </div>
-        </div>
-    </details>
-    <div class="mt-3 d-flex gap-2">
-        <button type="submit" class="btn btn-primary">Calcola</button>
-        @if (e is not null) { <button type="button" class="btn btn-outline-secondary" onclick="window.print()"><i class="ri-printer-line"></i> Stampa</button> }
-    </div>
-</form>
-
-@if (Model.Errore is { } errore)
-{
-    <div class="alert alert-danger radius-15" role="alert">@errore</div>
-}
-
-@if (e is not null)
-{
-    var cedolini = e.DelMese(f.Mese).ToList();
-    if (cedolini.Count == 0)
-    {
-        <div class="alert alert-warning radius-15">Nessun cedolino per il mese scelto: il rapporto non è in corso.</div>
-    }
-    foreach (var c in cedolini)
-    {
-        var titolo = c.Tipo == TipoCedolino.Ordinario ? $"Cedolino di {ServizioBustePaga.NomeMese(c.Mese)} {c.Anno}" : $"{c.Tipo.Descrizione()} {c.Anno}";
-        <section class="card radius-15 p-4 mb-3 cedolino" aria-label="@titolo">
-            <div class="d-flex flex-wrap justify-content-between gap-3 mb-3">
-                <div>
-                    <h2 class="h5 mb-1">@titolo</h2>
-                    <div class="small text-muted">@e.Azienda</div>
-                </div>
-                <dl class="cedolino-intestazione small mb-0">
-                    <div><dt>Dipendente</dt><dd>@e.Dipendente</dd></div>
-                    <div><dt>Codice fiscale</dt><dd>@e.CodiceFiscale</dd></div>
-                    @if (e.Matricola is not null) { <div><dt>Matricola</dt><dd>@e.Matricola</dd></div> }
-                    <div><dt>CCNL</dt><dd>@e.Ccnl.Nome (@e.Ccnl.CodiceCnel)</dd></div>
-                    <div><dt>Livello e qualifica</dt><dd>@c.Livello · @c.Qualifica</dd></div>
-                    <div><dt>Assunzione</dt><dd>@e.Rapporto.DataInizio.ToString("dd/MM/yyyy") @(e.Rapporto.PercentualePartTime < 100 ? $"· part-time {e.Rapporto.PercentualePartTime:0.##}%" : "")</dd></div>
-                    @if (c.Tipo == TipoCedolino.Ordinario)
-                    {
-                        <div><dt>Scatti</dt><dd>@c.ScattiMaturati</dd></div>
-                        <div><dt>Paga oraria / giornaliera</dt><dd>@E(c.QuotaOraria) / @E(c.QuotaGiornaliera) €</dd></div>
-                    }
-                </dl>
-            </div>
-
-            <div class="table-responsive">
-                <table class="table table-sm align-middle cedolino-voci">
-                    <thead>
-                        <tr><th scope="col">Cod.</th><th scope="col">Descrizione</th><th scope="col" class="text-end">Quantità</th><th scope="col" class="text-end">Base</th><th scope="col" class="text-end">Competenze</th><th scope="col" class="text-end">Trattenute</th></tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var v in c.Voci)
-                        {
-                            <tr>
-                                <td class="text-muted">@v.Codice</td>
-                                <td>@v.Descrizione @if (v.Imponibilita == Imponibilita.SoloFiscale) { <span class="badge bg-light text-dark">solo IRPEF</span> } else if (v.Imponibilita == Imponibilita.Esente && v.Segno == SegnoVoce.Competenza) { <span class="badge bg-light text-dark">esente</span> }</td>
-                                <td class="text-end">@(v.Quantita is { } q ? $"{q:0.##} {v.Unita}" : "")</td>
-                                <td class="text-end">@(v.Base is { } b ? E(b) : "")</td>
-                                <td class="text-end">@(v.Segno == SegnoVoce.Competenza ? E(v.Importo) : "")</td>
-                                <td class="text-end">@(v.Segno == SegnoVoce.Trattenuta ? E(v.Importo) : "")</td>
-                            </tr>
-                        }
-                    </tbody>
-                    <tfoot>
-                        <tr class="fw-semibold"><td></td><td>Totali</td><td></td><td></td><td class="text-end">@E(c.TotaleCompetenze)</td><td class="text-end">@E(c.TotaleTrattenute)</td></tr>
-                    </tfoot>
-                </table>
-            </div>
-
-            <div class="d-flex justify-content-end mb-3">
-                <div class="cedolino-netto radius-15 px-4 py-2 text-end">
-                    <div class="small">Netto in busta</div>
-                    <div class="fs-4 fw-semibold">@E(c.Netto) €</div>
-                </div>
-            </div>
-
-            <div class="row g-3 small">
-                <div class="col-md-4">
-                    <h3 class="h6">Contributi</h3>
-                    <dl class="cedolino-dati">
-                        <div><dt>Imponibile INPS</dt><dd>@E(c.ImponibileInps)</dd></div>
-                        <div><dt>Contributi dipendente</dt><dd>@E(c.ContributiDipendente)</dd></div>
-                        <div><dt>Contributi datore</dt><dd>@E(c.ContributiDatore)</dd></div>
-                        <div><dt>INAIL</dt><dd>@E(c.Inail)</dd></div>
-                    </dl>
-                </div>
-                <div class="col-md-4">
-                    <h3 class="h6">IRPEF@(c.ConguaglioIrpef is not null ? " – conguaglio annuo" : "")</h3>
-                    <dl class="cedolino-dati">
-                        <div><dt>Imponibile fiscale</dt><dd>@E(c.Fisco.Imponibile)</dd></div>
-                        @if (c.Fisco.RedditoAnnuoPresunto > 0) { <div><dt>Reddito annuo di riferimento</dt><dd>@E(c.Fisco.RedditoAnnuoPresunto)</dd></div> }
-                        <div><dt>Imposta lorda</dt><dd>@E(c.Fisco.ImpostaLorda)</dd></div>
-                        @if (c.Fisco.DetrazioneLavoro > 0) { <div><dt>Detrazione lavoro dipendente</dt><dd>@E(c.Fisco.DetrazioneLavoro)</dd></div> }
-                        @if (c.Fisco.DetrazioneCuneo > 0) { <div><dt>Ulteriore detrazione cuneo</dt><dd>@E(c.Fisco.DetrazioneCuneo)</dd></div> }
-                        @if (c.Fisco.DetrazioneConiuge > 0) { <div><dt>Detrazione coniuge</dt><dd>@E(c.Fisco.DetrazioneConiuge)</dd></div> }
-                        @if (c.Fisco.DetrazioneFigli > 0) { <div><dt>Detrazione figli</dt><dd>@E(c.Fisco.DetrazioneFigli)</dd></div> }
-                        @if (c.Fisco.DetrazioneAltri > 0) { <div><dt>Detrazione altri familiari</dt><dd>@E(c.Fisco.DetrazioneAltri)</dd></div> }
-                        <div><dt>Imposta netta</dt><dd>@E(c.Fisco.ImpostaNetta)</dd></div>
-                        @if (c.AddizionaleRegionaleAnno is { } ar) { <div><dt>Add. regionale @c.Anno (da trattenere nel @(c.Anno + 1))</dt><dd>@E(ar)</dd></div> }
-                        @if (c.AddizionaleComunaleAnno is { } ac) { <div><dt>Add. comunale @c.Anno (da trattenere nel @(c.Anno + 1))</dt><dd>@E(ac)</dd></div> }
-                    </dl>
-                </div>
-                <div class="col-md-4">
-                    <h3 class="h6">TFR e costo azienda</h3>
-                    <dl class="cedolino-dati">
-                        <div><dt>Quota TFR del mese</dt><dd>@E(c.QuotaTfr)</dd></div>
-                        <div><dt>Contributo 0,50% a carico TFR</dt><dd>@E(c.ContributoTfr)</dd></div>
-                        <div><dt>Destinazione</dt><dd>@c.DestinazioneTfr</dd></div>
-                        <div><dt>Costo azienda</dt><dd class="fw-semibold">@E(c.CostoAzienda)</dd></div>
-                    </dl>
-                </div>
-            </div>
-
-            <details class="small mt-2">
-                <summary>Contributi a carico del datore di lavoro</summary>
-                <table class="table table-sm mt-2">
-                    <tbody>
-                        @foreach (var o in c.OneriDatore)
-                        {
-                            <tr><td>@o.Descrizione</td><td class="text-end">@(o.Aliquota > 0 ? $"{o.Aliquota:0.00}%" : "")</td><td class="text-end">@E(o.Importo)</td></tr>
-                        }
-                    </tbody>
-                </table>
-            </details>
-
-            @if (c.Avvisi.Count > 0)
-            {
-                <div class="alert alert-warning radius-15 small mt-3 mb-0">
-                    <ul class="mb-0 ps-3">@foreach (var a in c.Avvisi.Distinct()) { <li>@a</li> }</ul>
-                </div>
-            }
-        </section>
-    }
-
-    <section class="card radius-15 p-4 mb-3" aria-labelledby="titoloAnno">
-        <h2 class="h6" id="titoloAnno">Progressivi @f.Anno fino a @ServizioBustePaga.NomeMese(f.Mese).ToLower()</h2>
-        <div class="table-responsive">
-            <table class="table table-sm align-middle small">
-                <thead><tr><th scope="col">Cedolino</th><th scope="col" class="text-end">Lordo</th><th scope="col" class="text-end">Imponibile INPS</th><th scope="col" class="text-end">Imponibile fiscale</th><th scope="col" class="text-end">IRPEF</th><th scope="col" class="text-end">Netto</th><th scope="col" class="text-end">Costo azienda</th></tr></thead>
-                <tbody>
-                    @foreach (var c in e.Anno)
-                    {
-                        <tr class="@(c.Mese == f.Mese ? "fw-semibold" : "")">
-                            <td>@(c.Tipo == TipoCedolino.Ordinario ? ServizioBustePaga.NomeMese(c.Mese) : $"{c.Tipo.Descrizione()}")</td>
-                            <td class="text-end">@E(c.Lordo)</td>
-                            <td class="text-end">@E(c.ImponibileInps)</td>
-                            <td class="text-end">@E(c.ImponibileFiscaleMese)</td>
-                            <td class="text-end">@E(c.Irpef)</td>
-                            <td class="text-end">@E(c.Netto)</td>
-                            <td class="text-end">@E(c.CostoAzienda)</td>
-                        </tr>
-                    }
-                </tbody>
-                <tfoot>
-                    @{ var p = e.Anno.Count > 0 ? e.Anno[^1].Progressivi : ProgressiviAnnui.Vuoti; }
-                    <tr class="fw-semibold"><td>Totale</td><td class="text-end">@E(p.Lordo)</td><td class="text-end">@E(p.ImponibileInps)</td><td class="text-end">@E(p.ImponibileFiscale)</td><td class="text-end">@E(p.IrpefTrattenuta)</td><td class="text-end">@E(p.Netto)</td><td class="text-end">@E(e.Anno.Sum(c => c.CostoAzienda))</td></tr>
-                </tfoot>
-            </table>
-        </div>
-        <p class="small text-muted mb-0">TFR maturato nell'anno: @E(p.Tfr) € (al netto del contributo 0,50%).</p>
-    </section>
-
-    @if (e.Note.Count > 0)
-    {
-        <section class="card radius-15 p-4 mb-3 no-print" aria-labelledby="titoloNote">
-            <h2 class="h6" id="titoloNote">Dati usati e cose da verificare</h2>
-            <ul class="small mb-0">
-                @foreach (var n in e.Note) { <li>@n</li> }
-                <li>Fonte del CCNL: @e.Ccnl.Fonte</li>
-                @if (e.Fisco.Comune is { } com) { <li>Addizionale comunale di @com.Comune (@com.Provincia), regole @com.Anno: @com.Descrizione.</li> }
-                @if (e.Fisco.RegioneResidenza is { } reg) { <li>Addizionale regionale: @reg.Nome().</li> }
-            </ul>
-        </section>
-    }
+@section Scripts {
+    <script src="~/js/cedolini.js" asp-append-version="true"></script>
 }

@@ -193,10 +193,19 @@
             const riga = document.querySelector('#' + b.dataset.aggiungiRiga + ' > .riga-ripetibile[hidden]');
             if (riga) { riga.hidden = false; riga.querySelector('input:not([type=hidden])')?.focus(); }
         }));
+        // Il cestino compare solo su una riga in cui è stato scritto qualcosa (le select con un valore predefinito non contano).
+        const campiScritti = riga => [...riga.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([type=radio]), textarea')];
+        const aggiornaTogli = riga => { const b = riga.querySelector('.togli-riga'); if (b) b.hidden = !campiScritti(riga).some(c => c.value.trim() !== ''); };
+        document.querySelectorAll('.riga-ripetibile').forEach(riga => {
+            aggiornaTogli(riga);
+            riga.addEventListener('input', () => aggiornaTogli(riga));
+        });
         document.querySelectorAll('.togli-riga').forEach(b => b.addEventListener('click', () => {
             const riga = b.closest('.riga-ripetibile');
-            riga.querySelectorAll('input').forEach(i => i.value = '');
-            riga.hidden = true;
+            riga.querySelectorAll('input:not([type=hidden])').forEach(i => i.value = '');
+            riga.querySelectorAll('input[type=hidden]').forEach(i => { if (/\.Id$/.test(i.name)) i.value = ''; });
+            aggiornaTogli(riga);
+            riga.hidden = true; // si riapre con il pulsante "Aggiungi"
         }));
         // Titolari: si compilano solo se il legale rappresentante non è l'unico.
         const unico = document.getElementById('LegaleUnicoTitolare');

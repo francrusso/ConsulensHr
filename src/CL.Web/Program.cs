@@ -93,6 +93,15 @@ if (!app.Environment.IsEnvironment("Testing"))
     await DatabaseInitializer.InizializzaAsync(app.Services, applicaMigrazioni:
         app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Database:ApplicaMigrazioni"));
 
+// Strumento per l'ambiente di prova (vedi DatiDiProva): conta, azzera le aziende o crea l'azienda fittizia, poi esce.
+if (args.Contains("--dati-di-prova"))
+{
+    string? Dopo(string opzione) => Array.IndexOf(args, opzione) is var i and >= 0 && i + 1 < args.Length ? args[i + 1] : null;
+    await DatiDiProva.EseguiAsync(app.Services, azzera: args.Contains("--azzera"), crea: args.Contains("--crea"),
+        referente: Dopo("--referente"), dipendente: Dopo("--dipendente"));
+    return;
+}
+
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Home/Error");

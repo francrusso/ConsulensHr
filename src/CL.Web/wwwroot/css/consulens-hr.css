@@ -5068,6 +5068,7 @@ div.elenco-vuoto { align-items: center; text-align: center; padding: 2.5rem 1rem
 .btn-togli-familiare { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; flex: 0 0 40px;
     border: 0; border-radius: 10px; background: #fbecee; color: #c0392b; font-size: 18px; transition: background-color .15s; }
 .btn-togli-familiare:hover { background: #f6d5da; color: #a93226; }
+.btn-togli-familiare[hidden] { display: none; } /* righe ripetibili: il cestino compare solo se la riga ha dati */
 .accesso-modifica .form-label { font-family: 'Quasimoda', 'Poppins', sans-serif; text-transform: uppercase; font-size: 12.5px; letter-spacing: .03em;
     color: var(--consulens-breadcrumb-active); margin-bottom: 6px; }
 .accesso-modifica .btn { min-height: var(--consulens-control-height, 44px); display: inline-flex; align-items: center; gap: 6px; }
@@ -5545,23 +5546,39 @@ input.tessera-emoji.altra-emoji::placeholder { font-size: 12.5px; color: var(--c
     padding: 16px 20px 20px; margin-bottom: 14px; }
 .card-unita .testa-unita { float: none; width: 100%; display: flex; justify-content: space-between; align-items: center; margin: 0 0 10px; }
 
-/* ── Calcolo cedolino (motore paghe) ── */
-.cedolino-intestazione { display: grid; grid-template-columns: repeat(2, minmax(0, auto)); gap: 2px 24px; }
-.cedolino-intestazione div, .cedolino-dati div { display: flex; justify-content: space-between; gap: 12px; }
-.cedolino-intestazione dt, .cedolino-dati dt { font-weight: 400; color: var(--consulens-description-text); }
-.cedolino-intestazione dd, .cedolino-dati dd { margin: 0; text-align: right; }
-.cedolino-dati div { border-bottom: 1px dashed var(--consulens-alert-secondary-icon-bg); padding: 3px 0; }
-.cedolino-voci td, .cedolino-voci th { white-space: nowrap; }
-.cedolino-voci td:nth-child(2) { white-space: normal; }
-.cedolino-netto { background: var(--consulens-badge-primary-bg); color: var(--consulens-badge-primary-text); }
-@media (max-width: 767px) { .cedolino-intestazione { grid-template-columns: 1fr; } }
-
-@media print {
-  .sidebar-wrapper, .top-header, .no-print, .page-footer, details:not([open]) > *:not(summary) { display: none !important; }
-  .page-wrapper { margin: 0 !important; padding: 0 !important; }
-  .cedolino { break-after: page; box-shadow: none !important; border: 1px solid #ccc; }
-  body { background: #fff !important; }
+/* ── Calcolo cedolino: campi a sinistra, anteprima del documento A4 a destra ── */
+.cedolino-editor { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.cedolino-editor.senza-anteprima { grid-template-columns: minmax(0, 1fr); }
+.cedolino-editor.senza-anteprima .cedolino-anteprima { display: none; }
+.cedolino-anteprima { position: sticky; top: 84px; background: var(--consulens-section-bg); border: 1px solid var(--consulens-alert-secondary-icon-bg);
+    border-radius: 15px; overflow: hidden; display: flex; flex-direction: column; max-height: calc(100vh - 100px); }
+.cedolino-anteprima > header { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 14px;
+    border-bottom: 1px solid var(--consulens-alert-secondary-icon-bg); }
+.cedolino-anteprima > header h2 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; margin: 0; color: var(--consulens-page-title); }
+.cedolino-anteprima > header button, .cedolino-anteprima > header a { border: 1px solid var(--consulens-alert-secondary-icon-bg); background: #fff; color: var(--consulens-page-title);
+    border-radius: 8px; min-width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 0 8px; font-size: 14px; text-decoration: none; }
+.cedolino-anteprima > header .pdf { background: var(--consulens-button-primary-bg); border-color: transparent; color: #fff; font-size: 12.5px; }
+.cedolino-anteprima > header button:disabled { opacity: .5; }
+.cedolino-anteprima-scroll { overflow: auto; padding: 16px; background: var(--consulens-alert-secondary-bg); flex: 1; }
+.cedolino-anteprima-foglio { margin: 0 auto; box-shadow: 0 6px 24px rgba(81, 45, 56, .12); border-radius: 4px; overflow: hidden; background: #fff; }
+.cedolino-anteprima-foglio iframe { border: 0; display: block; transform-origin: 0 0; background: #fff; }
+.numero-sezione { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; margin-right: 6px;
+    background: var(--consulens-badge-primary-bg); color: var(--consulens-badge-primary-text); font-size: 13px; }
+.valori-cedolino { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; margin: 0; }
+.valori-cedolino dt { font-weight: 400; color: var(--consulens-description-text); font-size: 12.5px; }
+.valori-cedolino dd { margin: 0; color: var(--consulens-page-title); font-weight: 500; }
+.riepilogo-cedolino { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.riepilogo-cedolino > div { background: var(--consulens-alert-secondary-bg); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; }
+.riepilogo-cedolino span { font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--consulens-description-text); }
+.riepilogo-cedolino strong { font-size: 17px; color: var(--consulens-page-title); }
+.riepilogo-cedolino .netto { background: var(--consulens-badge-primary-bg); }
+.avvisi-cedolino summary { font-size: 13px; color: var(--consulens-alert-warning-title); cursor: pointer; }
+@media (max-width: 1199px) {
+    .cedolino-editor { grid-template-columns: minmax(0, 1fr); }
+    .cedolino-anteprima { position: static; max-height: none; }
+    .riepilogo-cedolino { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
 
 /* Profilo azienda: sezione ancora da compilare (pallino accanto al nome della scheda). */
 .pallino-da-fare { display: inline-block; width: 7px; height: 7px; margin-left: 4px; border-radius: 50%; background: #F2B544; vertical-align: middle; }
@@ -5569,3 +5586,21 @@ input.tessera-emoji.altra-emoji::placeholder { font-size: 12.5px; color: var(--c
 /* Modulo contratto unico (nuovo e correzione): per i professionisti esterni spariscono CCNL, orario e spettanze. */
 .modulo-contratto.rapporto-esterno .solo-esterno { display: revert; }
 .modulo-contratto.rapporto-esterno .solo-dipendente { display: none !important; }
+
+/* Card dei residui: aperti i campi, il pulsante che li apre non serve più. */
+.card-residui:has(#moduloResidui.show) .apri-residui,
+.card-residui:has(#moduloResidui.collapsing) .apri-residui { display: none; }
+.card-progressivi:has(#moduloProgressivi.show) .apri-progressivi,
+.card-progressivi:has(#moduloProgressivi.collapsing) .apri-progressivi { display: none; }
+
+/* Elenco del personale: compatto, i testi lunghi vanno a capo e la tabella resta dentro la card. */
+.tabella-personale td[data-label="Profilo"], .tabella-personale td[data-label="Azienda"] { white-space: normal; min-width: 140px; max-width: 220px; }
+.tabella-personale .customer-name > span { display: flex; flex-direction: column; line-height: 1.25; }
+.tabella-personale .cf-elenco, .tabella-personale .dettaglio-retribuzione { display: block; font-size: 12px; font-weight: 400; color: var(--consulens-description-text); letter-spacing: .02em; }
+
+/* Titolo di sezione dentro una card: stesso aspetto ovunque (scheda persona, profilo azienda, cedolino, residui…). */
+.titolo-sezione-profilo { font-family: 'Quasimoda', 'Poppins', sans-serif; font-size: 1.1rem; font-weight: 500; line-height: 1.3;
+    color: var(--consulens-breadcrumb-active); margin-bottom: 1rem; display: flex; align-items: center; gap: 8px; }
+.titolo-sezione-profilo.mb-0 { margin-bottom: 0; }
+.titolo-sezione-profilo .numero-sezione { margin-right: 0; flex: 0 0 24px; }
+.tabella-personale th { white-space: normal; }

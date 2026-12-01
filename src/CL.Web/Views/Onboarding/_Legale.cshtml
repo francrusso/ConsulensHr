@@ -28,7 +28,7 @@
                         <div class="col-md-3"><label class="form-label" for="t@(i)c">Cognome</label><input id="t@(i)c" name="Titolari[@i].Cognome" value="@t.Cognome" class="form-control" maxlength="100" /></div>
                         <div class="col-md-3"><label class="form-label" for="t@(i)f">Codice fiscale</label><input id="t@(i)f" name="Titolari[@i].CodiceFiscale" value="@t.CodiceFiscale" class="form-control text-uppercase" maxlength="16" /></div>
                         <div class="col-md-2"><label class="form-label" for="t@(i)q">Quota (%)</label><input id="t@(i)q" name="Titolari[@i].Quota" value="@t.Quota?.ToString("0.##")" class="form-control" inputmode="decimal" /></div>
-                        <div class="col-md-1"><button type="button" class="btn btn-sm btn-link text-danger togli-riga">Togli</button></div>
+                        <div class="col-md-1"><button type="button" class="btn-togli-familiare togli-riga" title="Elimina" aria-label="Elimina la riga"><i class="ri-delete-bin-line" aria-hidden="true"></i></button></div>
                     </div>
                 </fieldset>
             }

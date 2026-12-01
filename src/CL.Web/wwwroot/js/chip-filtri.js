@@ -5,6 +5,7 @@
 // Posizione: il segnaposto [data-chip-filtri] (partial _ChipRicerca), altrimenti subito dopo la barra dei filtri,
 // altrimenti dopo il blocco della pagina che contiene il form.
 // Sul campo: data-chip="Etichetta" sceglie l'etichetta; data-chip-togli-anche="altro" toglie anche un filtro collegato.
+// Un form GET che non è una ricerca (es. la schermata del cedolino) si esclude con data-senza-chip.
 (function () {
     const parametri = new URLSearchParams(location.search);
     const chip = [];
@@ -19,7 +20,7 @@
     }
 
     document.querySelectorAll('main form').forEach(form => {
-        if ((form.getAttribute('method') || 'get').toLowerCase() !== 'get') return;
+        if ((form.getAttribute('method') || 'get').toLowerCase() !== 'get' || form.hasAttribute('data-senza-chip')) return;
         // form.elements comprende anche i campi fuori dal form collegati con l'attributo form="…".
         Array.from(form.elements).filter(e => e.name && (e.tagName === 'INPUT' || e.tagName === 'SELECT')).forEach(campo => {
             const nome = campo.name;

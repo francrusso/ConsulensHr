@@ -31,7 +31,7 @@
                         <div class="row g-2 align-items-center">
                             <div class="col-md-4"><input name="VociInail[@i].Voce" value="@v.Voce" class="form-control text-uppercase" placeholder="Voce (es. 0722)" aria-label="Voce di tariffa @(i + 1)" maxlength="20" /></div>
                             <div class="col-md-3"><input name="VociInail[@i].Tasso" value="@v.Tasso?.ToString("0.##")" class="form-control" inputmode="decimal" placeholder="Tasso ‰" aria-label="Tasso della voce @(i + 1)" /></div>
-                            <div class="col-md-2"><button type="button" class="btn btn-sm btn-link text-danger togli-riga">Togli</button></div>
+                            <div class="col-md-2"><button type="button" class="btn-togli-familiare togli-riga" title="Elimina" aria-label="Elimina la riga"><i class="ri-delete-bin-line" aria-hidden="true"></i></button></div>
                         </div>
                     </fieldset>
                 }

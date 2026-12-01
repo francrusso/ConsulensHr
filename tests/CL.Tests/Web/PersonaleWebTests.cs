@@ -54,13 +54,13 @@ public sealed class PersonaleWebTests : IDisposable
         Assert.DoesNotContain("Bianchi Laura", html);
         Assert.Contains("Scadenza contratto", html);
         Assert.Contains("28.000", html); // RAL del contratto in corso
-        Assert.Contains("Mensile lordo", html);
+        Assert.Contains("mensile lordo", html); // sotto la RAL, nella colonna Retribuzione
         Assert.Contains("Indeterminato", html);
 
         html = WebUtility.HtmlDecode(await hr.GetStringAsync("/Dipendenti?esterni=true"));
         Assert.Contains("Bianchi Laura", html);
         Assert.Contains("Partita IVA / lavoro autonomo", html);
-        Assert.Contains("Compenso annuo", html);
+        Assert.Contains("Compenso", html);
         Assert.DoesNotContain("Rossi Mario", html);
         Assert.Contains("Aggiungi professionista", html);
 

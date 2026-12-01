@@ -16,7 +16,7 @@
         @for (var i = 0; i < Model.Referenti.Count + 5; i++)
         {
             var r = i < Model.Referenti.Count ? Model.Referenti[i] : new CL.Web.Controllers.ReferenteForm();
-            var nascosta = i >= Model.Referenti.Count && !(i == 0 && Model.Referenti.Count == 0);
+            var nascosta = i >= Model.Referenti.Count; // nessun campo finché non si clicca "Aggiungi referente"
             <fieldset class="riga-ripetibile" hidden="@nascosta">
                 <div class="row g-3 align-items-end">
                     <div class="col-md-2"><label class="form-label" for="r@(i)a">Ambito</label>
@@ -28,7 +28,7 @@
                     <div class="col-md-2"><label class="form-label" for="r@(i)r">Ruolo</label><input id="r@(i)r" name="Referenti[@i].Ruolo" value="@r.Ruolo" class="form-control" maxlength="100" placeholder="Responsabile amministrativo" /></div>
                     <div class="col-md-2"><label class="form-label" for="r@(i)e">Email</label><input id="r@(i)e" name="Referenti[@i].Email" value="@r.Email" type="email" class="form-control" maxlength="256" /></div>
                     <div class="col-md-2"><label class="form-label" for="r@(i)t">Telefono</label><input id="r@(i)t" name="Referenti[@i].Telefono" value="@r.Telefono" type="tel" class="form-control" maxlength="30" /></div>
-                    <div class="col-md-1"><button type="button" class="btn btn-sm btn-link text-danger togli-riga">Togli</button></div>
+                    <div class="col-md-1"><button type="button" class="btn-togli-familiare togli-riga" title="Elimina" aria-label="Elimina la riga"><i class="ri-delete-bin-line" aria-hidden="true"></i></button></div>
                 </div>
             </fieldset>
         }

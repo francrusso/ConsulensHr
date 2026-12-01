@@ -252,6 +252,10 @@ public sealed class DocumentiWebTests : IDisposable
         }));
         Assert.Contains("Cessione del quinto aggiunta", html);
         Assert.Contains("Banca Esempio", html);
+        // Conteggi in alto (come nelle assenze) e campi chiusi dentro "Aggiungi elemento".
+        Assert.Contains("Aggiungi elemento", html);
+        Assert.Contains("Trattenute in corso", html);
+        Assert.Contains("9.000,00 €", html); // debito residuo
         var voce = await _app.ConDb(db => db.TrattenuteBenefit.SingleAsync());
         Assert.Equal(250m, voce.ImportoMensile);
         await hr.InviaForm(pagina, $"/Dipendenti/TogliTrattenuta/{rossi}?voceId={voce.Id}", new());

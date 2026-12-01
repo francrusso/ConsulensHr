@@ -67,7 +67,7 @@ public sealed partial class ServizioBustePaga(
     /// ma i cedolini validi si salvano tutti insieme: se il salvataggio fallisce si tolgono anche i PDF già archiviati.
     /// </summary>
     public async Task<EsitoCaricamento> CaricaAsync(Guid aziendaId, int anno, int mese, TipoCedolino tipo,
-        IReadOnlyList<FileCaricato> files, bool pubblica, Guid? soloDipendente = null, decimal netto = 0)
+        IReadOnlyList<FileCaricato> files, bool pubblica, Guid? soloDipendente = null, decimal netto = 0, decimal lordo = 0)
     {
         var dipendenti = await db.Dipendenti.AsNoTracking().IgnoreAutoIncludes()
             .Where(d => d.AziendaId == aziendaId && (soloDipendente == null || d.Id == soloDipendente))
@@ -122,7 +122,7 @@ public sealed partial class ServizioBustePaga(
             BustaPaga busta;
             try
             {
-                busta = new BustaPaga(aziendaId, dip.Id, anno, mese, tipo, 0, netto, Path.GetFileName(f.Nome), chiave, hash, dati.Length, Adesso);
+                busta = new BustaPaga(aziendaId, dip.Id, anno, mese, tipo, lordo, netto, Path.GetFileName(f.Nome), chiave, hash, dati.Length, Adesso);
             }
             catch (DomainException ex)
             {

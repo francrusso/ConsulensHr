@@ -432,22 +432,43 @@
         var residuoFerie = saldi.FirstOrDefault(x => x.Tipo == CL.Domain.Assenze.TipoAssenza.Ferie)?.ResiduoPrecedente ?? 0;
         var residuoRol = saldi.FirstOrDefault(x => x.Tipo == CL.Domain.Assenze.TipoAssenza.Rol)?.ResiduoPrecedente ?? 0;
         string Ore(decimal v) => v.ToString("0.##") + " h";
-        @* Residui al 1° gennaio (dal cedolino di dicembre o dal gestionale paghe): si leggono qui e si cambiano con "Modifica dati". *@
-        <section class="card radius-15 p-3 p-md-4 mt-3 sezione-profilo" aria-labelledby="titoloResidui">
-            <h2 class="titolo-sezione-profilo mb-3" id="titoloResidui">Residui anno precedente</h2>
-            <dl class="valori-profilo residui-lettura solo-lettura mb-0">
-                <div><dt>Ferie al 1° gennaio @oggi.Year</dt><dd>@Ore(residuoFerie)</dd></div>
-                <div><dt>ROL al 1° gennaio @oggi.Year</dt><dd>@Ore(residuoRol)</dd></div>
-            </dl>
-            <form asp-controller="Assenze" asp-action="ImpostaResidui" method="post" class="solo-modifica">
-                <input type="hidden" name="dipendenteId" value="@d.Id" />
-                <input type="hidden" name="anno" value="@oggi.Year" />
-                <div class="campi-profilo">
-                    <div><label for="residuoFerie" class="form-label">Ferie al 1° gennaio @oggi.Year (ore)</label><input id="residuoFerie" name="ferie" value="@residuoFerie.ToString("0.##")" inputmode="decimal" class="form-control" /></div>
-                    <div><label for="residuoRol" class="form-label">ROL al 1° gennaio @oggi.Year (ore)</label><input id="residuoRol" name="rol" value="@residuoRol.ToString("0.##")" inputmode="decimal" class="form-control" /></div>
-                    <div class="d-flex align-items-end"><button type="submit" class="btn btn-primary">Salva residui</button></div>
-                </div>
-            </form>
+        @* Residui al 1° gennaio (dal cedolino di dicembre o dal gestionale paghe): card chiusa finché non si clicca il pulsante,
+           che apre i campi dentro la card stessa. Con residui già salvati si vedono i valori e "Modifica". *@
+        var conResidui = residuoFerie != 0 || residuoRol != 0;
+        <section class="card radius-15 p-3 p-md-4 mt-3 sezione-profilo card-residui" aria-labelledby="titoloResidui">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <h2 class="titolo-sezione-profilo mb-0" id="titoloResidui">Residui anni precedenti</h2>
+                <button type="button" class="btn @(conResidui ? "btn-outline-primary btn-sm" : "btn-primary") apri-residui" data-bs-toggle="collapse"
+                        data-bs-target="#moduloResidui" aria-expanded="false" aria-controls="moduloResidui">
+                    @if (conResidui) { <text>Modifica <i class="ri-pencil-line" aria-hidden="true"></i></text> }
+                    else { <text><i class="ri-add-line" aria-hidden="true"></i> Aggiungi residui anni precedenti</text> }
+                </button>
+            </div>
+            @if (conResidui)
+            {
+                <dl class="valori-profilo residui-lettura mt-3 mb-0">
+                    <div><dt>Ferie al 1° gennaio @oggi.Year</dt><dd>@Ore(residuoFerie)</dd></div>
+                    <div><dt>ROL al 1° gennaio @oggi.Year</dt><dd>@Ore(residuoRol)</dd></div>
+                </dl>
+            }
+            else
+            {
+                <p class="small text-body-secondary mt-2 mb-0">Ferie e ROL non goduti negli anni precedenti, da riportare al 1° gennaio @oggi.Year (dal cedolino di dicembre o dal gestionale paghe).</p>
+            }
+            <div class="collapse" id="moduloResidui">
+                <form asp-controller="Assenze" asp-action="ImpostaResidui" method="post" class="border-top pt-3 mt-3">
+                    <input type="hidden" name="dipendenteId" value="@d.Id" />
+                    <input type="hidden" name="anno" value="@oggi.Year" />
+                    <div class="row g-3 align-items-end">
+                        <div class="col-md-4"><label for="residuoFerie" class="form-label">Ferie al 1° gennaio @oggi.Year (ore)</label><input id="residuoFerie" name="ferie" value="@(conResidui ? residuoFerie.ToString("0.##") : "")" inputmode="decimal" class="form-control" placeholder="0" /></div>
+                        <div class="col-md-4"><label for="residuoRol" class="form-label">ROL al 1° gennaio @oggi.Year (ore)</label><input id="residuoRol" name="rol" value="@(conResidui ? residuoRol.ToString("0.##") : "")" inputmode="decimal" class="form-control" placeholder="0" /></div>
+                        <div class="col-md-4 d-flex gap-2">
+                            <button type="button" class="btn btn-outline-secondary" data-bs-toggle="collapse" data-bs-target="#moduloResidui">Annulla</button>
+                            <button type="submit" class="btn btn-primary">Salva residui</button>
+                        </div>
+                    </div>
+                </form>
+            </div>
         </section>
     }
 
@@ -561,14 +582,62 @@
         @{
             var trattenute = (List<CL.Domain.Dipendenti.TrattenutaBenefit>)ViewBag.Trattenute;
             var subentro = ViewBag.AziendaSubentro is true;
-            string Euro(decimal? v) => v is { } x ? x.ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("it-IT")) + " €" : "—";
+            var itIt = System.Globalization.CultureInfo.GetCultureInfo("it-IT");
+            string Euro(decimal? v) => v is { } x ? x.ToString("N2", itIt) + " €" : "—";
             string Num(decimal? v) => v?.ToString("0.##") ?? "";
+            var attive = trattenute.Where(t => t.AttivaIl(oggi)).ToList();
+            var trattAttive = attive.Where(t => !t.Tipo.IsBenefit()).ToList();
+            var benefitAttivi = attive.Where(t => t.Tipo.IsBenefit()).ToList();
+            var debito = trattAttive.Sum(t => t.Residuo ?? 0);
+            var pr = d.Progressivi;
+            var mostraProgressivi = subentro || pr is not null;
         }
+        @* Come la scheda delle assenze: conteggi in alto, poi la tabella; i campi si aprono solo con "Aggiungi elemento". *@
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+            <h2 class="h5 mb-0" id="titoloTrattenuteBenefit">Trattenute, benefit e progressivi</h2>
+            <button type="button" class="btn btn-primary btn-sm" data-bs-toggle="collapse" data-bs-target="#moduloTrattenuta" aria-expanded="false" aria-controls="moduloTrattenuta">
+                <i class="ri-add-line" aria-hidden="true"></i> Aggiungi elemento
+            </button>
+        </div>
+
+        <div class="row g-3 mb-3">
+            <partial name="~/Views/Home/_Indicatore.cshtml" model='("Trattenute in corso", trattAttive.Count.ToString(), "ri-hand-coin-line", (string?)null, $"{Euro(trattAttive.Sum(t => t.ImportoMensile ?? 0))} al mese")' />
+            <partial name="~/Views/Home/_Indicatore.cshtml" model='("Benefit in corso", benefitAttivi.Count.ToString(), "ri-gift-line", (string?)null, $"{Euro(benefitAttivi.Sum(t => t.ImportoMensile ?? 0))} al mese")' />
+            <partial name="~/Views/Home/_Indicatore.cshtml" model='("Debito residuo", Euro(debito), "ri-bank-line", (string?)null, "cessioni, pignoramenti e delegazioni")' />
+            @if (mostraProgressivi)
+            {
+                <partial name="~/Views/Home/_Indicatore.cshtml" model='("TFR al cambio consulente", Euro(pr is null ? null : (pr.TfrAzienda ?? 0) + (pr.TfrFondi ?? 0)), "ri-safe-2-line", (string?)null, pr is null ? "progressivi non inseriti" : $"al {pr.Al:dd/MM/yyyy}")' />
+            }
+        </div>
+
+        <div class="collapse" id="moduloTrattenuta">
+            <section class="card radius-15 p-3 p-md-4 mb-3" aria-labelledby="titoloNuovaVoce">
+                <h3 class="titolo-sezione-profilo mb-3" id="titoloNuovaVoce">Nuova trattenuta o benefit</h3>
+                <form asp-action="AggiungiTrattenuta" asp-route-id="@d.Id" method="post">
+                    <div class="row g-3 align-items-end">
+                        <div class="col-md-4"><label for="tr-tipo" class="form-label">Voce</label>
+                            <select id="tr-tipo" name="tipo" class="form-select">
+                                @foreach (var tt in Enum.GetValues<CL.Domain.Dipendenti.TipoTrattenuta>()) { <option value="@tt">@tt.Descrizione()</option> }
+                            </select></div>
+                        <div class="col-md-8"><label for="tr-descrizione" class="form-label">Finanziaria, creditore o descrizione</label><input id="tr-descrizione" name="descrizione" class="form-control" maxlength="150" /></div>
+                        <div class="col-md-3"><label for="tr-importo" class="form-label">Importo mensile (€)</label><input id="tr-importo" name="importoMensile" inputmode="decimal" class="form-control" /></div>
+                        <div class="col-md-3"><label for="tr-residuo" class="form-label">Debito residuo (€)</label><input id="tr-residuo" name="residuo" inputmode="decimal" class="form-control" /></div>
+                        <div class="col-md-3"><label for="tr-dal" class="form-label">Dal</label><input id="tr-dal" name="dal" type="date" class="form-control" required /></div>
+                        <div class="col-md-3"><label for="tr-al" class="form-label">Al</label><input id="tr-al" name="al" type="date" class="form-control" /></div>
+                        <div class="col-12 d-flex justify-content-end gap-2">
+                            <button type="button" class="btn btn-outline-secondary" data-bs-toggle="collapse" data-bs-target="#moduloTrattenuta">Annulla</button>
+                            <button type="submit" class="btn btn-primary"><i class="ri-add-line" aria-hidden="true"></i> Aggiungi</button>
+                        </div>
+                    </div>
+                </form>
+            </section>
+        </div>
+
         <section class="card radius-15 p-3 p-md-4 mb-3 sezione-profilo" aria-labelledby="titoloTrattenute">
-            <h2 class="titolo-sezione-profilo mb-3" id="titoloTrattenute">Trattenute e benefit</h2>
+            <h3 class="titolo-sezione-profilo mb-3" id="titoloTrattenute">Trattenute e benefit</h3>
             <div class="table-responsive">
                 <table class="table mb-0 align-middle">
-                    <thead><tr><th scope="col">Voce</th><th scope="col">Dettaglio</th><th scope="col" class="text-end">Al mese</th><th scope="col" class="text-end">Residuo</th><th scope="col">Periodo</th><th scope="col" class="solo-modifica"><span class="visually-hidden">Azioni</span></th></tr></thead>
+                    <thead><tr><th scope="col">Voce</th><th scope="col">Dettaglio</th><th scope="col" class="text-end">Al mese</th><th scope="col" class="text-end">Residuo</th><th scope="col">Periodo</th><th scope="col" class="text-end">Azioni</th></tr></thead>
                     <tbody>
                         @if (trattenute.Count == 0)
                         {
@@ -582,55 +651,61 @@
                                 <td class="text-end text-nowrap">@Euro(t.ImportoMensile)</td>
                                 <td class="text-end text-nowrap">@Euro(t.Residuo)</td>
                                 <td class="text-nowrap">@t.Dal.ToString("dd/MM/yyyy") – @(t.Al?.ToString("dd/MM/yyyy") ?? "in corso")</td>
-                                <td class="solo-modifica text-end">
-                                    <form asp-action="TogliTrattenuta" asp-route-id="@d.Id" asp-route-voceId="@t.Id" method="post" class="m-0" onsubmit="return confirm('Togliere questa voce?');">
-                                        <button type="submit" class="btn btn-outline-danger btn-sm" aria-label="Togli @t.Titolo"><i class="ri-delete-bin-line" aria-hidden="true"></i></button>
-                                    </form>
+                                <td class="text-end">
+                                    <div class="customer-actions justify-content-end">
+                                        <form asp-action="TogliTrattenuta" asp-route-id="@d.Id" asp-route-voceId="@t.Id" method="post" class="d-inline" onsubmit="return confirm('Eliminare questa voce?');">
+                                            <button type="submit" class="text-danger" title="Elimina" aria-label="Elimina @t.Titolo"><i class="ri-delete-bin-line" aria-hidden="true"></i></button>
+                                        </form>
+                                    </div>
                                 </td>
                             </tr>
                         }
                     </tbody>
                 </table>
             </div>
-            <form asp-action="AggiungiTrattenuta" asp-route-id="@d.Id" method="post" class="solo-modifica mt-3">
-                <div class="campi-profilo">
-                    <div><label for="tr-tipo" class="form-label">Voce</label>
-                        <select id="tr-tipo" name="tipo" class="form-select">
-                            @foreach (var tt in Enum.GetValues<CL.Domain.Dipendenti.TipoTrattenuta>()) { <option value="@tt">@tt.Descrizione()</option> }
-                        </select></div>
-                    <div><label for="tr-descrizione" class="form-label">Finanziaria, creditore o descrizione</label><input id="tr-descrizione" name="descrizione" class="form-control" maxlength="150" /></div>
-                    <div><label for="tr-importo" class="form-label">Importo mensile (€)</label><input id="tr-importo" name="importoMensile" inputmode="decimal" class="form-control" /></div>
-                    <div><label for="tr-residuo" class="form-label">Debito residuo (€)</label><input id="tr-residuo" name="residuo" inputmode="decimal" class="form-control" /></div>
-                    <div><label for="tr-dal" class="form-label">Dal</label><input id="tr-dal" name="dal" type="date" class="form-control" required /></div>
-                    <div><label for="tr-al" class="form-label">Al</label><input id="tr-al" name="al" type="date" class="form-control" /></div>
-                    <div class="d-flex align-items-end"><button type="submit" class="btn btn-primary"><i class="ri-add-line" aria-hidden="true"></i> Aggiungi</button></div>
-                </div>
-            </form>
         </section>
 
-        @if (subentro || d.Progressivi is not null)
+        @if (mostraProgressivi)
         {
-            var pr = d.Progressivi;
-            @* Progressivi al cambio consulente, dall'ultimo cedolino elaborato dal consulente precedente. *@
-            <section class="card radius-15 p-3 p-md-4 mb-3 sezione-profilo" aria-labelledby="titoloProgressivi">
-                <h2 class="titolo-sezione-profilo mb-3" id="titoloProgressivi">Progressivi al cambio consulente</h2>
-                <dl class="valori-profilo solo-lettura mb-0">
-                    <div><dt>Alla data</dt><dd>@(pr?.Al.ToString("dd/MM/yyyy") ?? "—")</dd></div>
-                    <div><dt>Ratei 13ª maturati</dt><dd>@(pr?.Ratei13?.ToString("0.##") ?? "—")</dd></div>
-                    <div><dt>Ratei 14ª maturati</dt><dd>@(pr?.Ratei14?.ToString("0.##") ?? "—")</dd></div>
-                    <div><dt>TFR maturato in azienda</dt><dd>@Euro(pr?.TfrAzienda)</dd></div>
-                    <div><dt>TFR versato ai fondi</dt><dd>@Euro(pr?.TfrFondi)</dd></div>
-                </dl>
-                <form asp-action="SalvaProgressivi" asp-route-id="@d.Id" method="post" class="solo-modifica">
-                    <div class="campi-profilo">
-                        <div><label for="pr-al" class="form-label">Alla data</label><input id="pr-al" name="al" type="date" value="@pr?.Al.ToString("yyyy-MM-dd")" class="form-control" /></div>
-                        <div><label for="pr-13" class="form-label">Ratei 13ª maturati</label><input id="pr-13" name="ratei13" value="@Num(pr?.Ratei13)" inputmode="decimal" class="form-control" /></div>
-                        <div><label for="pr-14" class="form-label">Ratei 14ª maturati</label><input id="pr-14" name="ratei14" value="@Num(pr?.Ratei14)" inputmode="decimal" class="form-control" /></div>
-                        <div><label for="pr-tfra" class="form-label">TFR maturato in azienda (€)</label><input id="pr-tfra" name="tfrAzienda" value="@Num(pr?.TfrAzienda)" inputmode="decimal" class="form-control" /></div>
-                        <div><label for="pr-tfrf" class="form-label">TFR versato ai fondi (€)</label><input id="pr-tfrf" name="tfrFondi" value="@Num(pr?.TfrFondi)" inputmode="decimal" class="form-control" /></div>
-                        <div class="d-flex align-items-end"><button type="submit" class="btn btn-primary">Salva progressivi</button></div>
-                    </div>
-                </form>
+            @* Progressivi al cambio consulente, dall'ultimo cedolino elaborato dal consulente precedente: campi chiusi nel pulsante. *@
+            <section class="card radius-15 p-3 p-md-4 mb-3 sezione-profilo card-progressivi" aria-labelledby="titoloProgressivi">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <h3 class="titolo-sezione-profilo mb-0" id="titoloProgressivi">Progressivi al cambio consulente</h3>
+                    <button type="button" class="btn @(pr is null ? "btn-primary" : "btn-outline-primary") btn-sm apri-progressivi" data-bs-toggle="collapse"
+                            data-bs-target="#moduloProgressivi" aria-expanded="false" aria-controls="moduloProgressivi">
+                        @if (pr is null) { <text><i class="ri-add-line" aria-hidden="true"></i> Aggiungi progressivi</text> }
+                        else { <text>Modifica <i class="ri-pencil-line" aria-hidden="true"></i></text> }
+                    </button>
+                </div>
+                @if (pr is not null)
+                {
+                    <dl class="valori-profilo mt-3 mb-0">
+                        <div><dt>Alla data</dt><dd>@pr.Al.ToString("dd/MM/yyyy")</dd></div>
+                        <div><dt>Ratei 13ª maturati</dt><dd>@(pr.Ratei13?.ToString("0.##") ?? "—")</dd></div>
+                        <div><dt>Ratei 14ª maturati</dt><dd>@(pr.Ratei14?.ToString("0.##") ?? "—")</dd></div>
+                        <div><dt>TFR maturato in azienda</dt><dd>@Euro(pr.TfrAzienda)</dd></div>
+                        <div><dt>TFR versato ai fondi</dt><dd>@Euro(pr.TfrFondi)</dd></div>
+                    </dl>
+                }
+                else
+                {
+                    <p class="small text-body-secondary mt-2 mb-0">Ratei e TFR maturati fino al cambio consulente, dall'ultimo cedolino del consulente precedente.</p>
+                }
+                <div class="collapse" id="moduloProgressivi">
+                    <form asp-action="SalvaProgressivi" asp-route-id="@d.Id" method="post" class="border-top pt-3 mt-3">
+                        <div class="row g-3 align-items-end">
+                            <div class="col-md-4"><label for="pr-al" class="form-label">Alla data</label><input id="pr-al" name="al" type="date" value="@pr?.Al.ToString("yyyy-MM-dd")" class="form-control" /></div>
+                            <div class="col-md-4"><label for="pr-13" class="form-label">Ratei 13ª maturati</label><input id="pr-13" name="ratei13" value="@Num(pr?.Ratei13)" inputmode="decimal" class="form-control" /></div>
+                            <div class="col-md-4"><label for="pr-14" class="form-label">Ratei 14ª maturati</label><input id="pr-14" name="ratei14" value="@Num(pr?.Ratei14)" inputmode="decimal" class="form-control" /></div>
+                            <div class="col-md-4"><label for="pr-tfra" class="form-label">TFR maturato in azienda (€)</label><input id="pr-tfra" name="tfrAzienda" value="@Num(pr?.TfrAzienda)" inputmode="decimal" class="form-control" /></div>
+                            <div class="col-md-4"><label for="pr-tfrf" class="form-label">TFR versato ai fondi (€)</label><input id="pr-tfrf" name="tfrFondi" value="@Num(pr?.TfrFondi)" inputmode="decimal" class="form-control" /></div>
+                            <div class="col-md-4 d-flex gap-2">
+                                <button type="button" class="btn btn-outline-secondary" data-bs-toggle="collapse" data-bs-target="#moduloProgressivi">Annulla</button>
+                                <button type="submit" class="btn btn-primary">Salva progressivi</button>
+                            </div>
+                        </div>
+                    </form>
+                </div>
             </section>
         }
     </div>

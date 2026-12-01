@@ -5,6 +5,7 @@ using CL.Domain.ValueObjects;
 using CL.Infrastructure.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace CL.Tests.Web;
 
@@ -39,14 +40,89 @@ public sealed class CedoliniWebTests : IDisposable
     {
         var (az, rossi, _) = await Dati();
         var c = await Consulente();
-        var html = WebUtility.HtmlDecode(await c.GetStringAsync($"/Cedolini?AziendaId={az}&DipendenteId={rossi}&Anno=2026&Mese=9"));
+        var q = $"AziendaId={az}&DipendenteId={rossi}&Anno=2026&Mese=9";
+
+        // Schermata: campi a sinistra compilati dal portale, anteprima a destra.
+        var pagina = WebUtility.HtmlDecode(await c.GetStringAsync($"/Cedolini?{q}"));
         Assert.Empty(_app.ErroriServer);
-        Assert.Contains("Cedolino di Settembre 2026", html);
-        Assert.Contains("Terziario, distribuzione e servizi", html);
+        Assert.Contains("Variabili di settembre", pagina);
+        Assert.Contains("id=\"cornice\"", pagina);
+        Assert.Contains("Netto", pagina); // riepilogo
+        Assert.Matches("name=\"AddizionaleRegionale\"[^>]*value=\"[1-9]", pagina); // stimata rielaborando il 2025
+
+        // Documento A4 dell'anteprima (e del PDF).
+        var doc = WebUtility.HtmlDecode(await c.GetStringAsync($"/Cedolini/Anteprima?{q}"));
+        Assert.Contains("Cedolino paga", doc);
+        Assert.Contains("Settembre 2026", doc);
+        Assert.Contains("H011", doc);
         // Con 2 dipendenti il FIS è allo 0,50% (dipendente 0,17%): contributi 9,36% su 1.825 €.
-        Assert.Contains("170,82", html);
-        Assert.Contains("Addizionale regionale (anno precedente)", html); // stimata rielaborando il 2025
-        Assert.Contains("Addizionale comunale di MILANO", html);
+        Assert.Contains("170,82", doc);
+        Assert.Contains("Addizionale regionale (anno precedente)", doc);
+        Assert.Contains("Netto in busta", doc);
+    }
+
+    [Fact]
+    public async Task Le_variabili_corrette_a_mano_cambiano_anteprima_e_riepilogo()
+    {
+        var (az, rossi, _) = await Dati();
+        var c = await Consulente();
+        var q = $"AziendaId={az}&DipendenteId={rossi}&Anno=2026&Mese=9";
+        var senza = WebUtility.HtmlDecode(await c.GetStringAsync($"/Cedolini/Riepilogo?{q}"));
+        Assert.DoesNotContain("Lavoro straordinario", WebUtility.HtmlDecode(await c.GetStringAsync($"/Cedolini/Anteprima?{q}")));
+
+        var con = $"{q}&VariabiliModificate=true&OreStraordinario=10&Premi=100";
+        var doc = WebUtility.HtmlDecode(await c.GetStringAsync($"/Cedolini/Anteprima?{con}"));
+        Assert.Contains("Lavoro straordinario +15%", doc);
+        Assert.Contains("Premi e gratifiche", doc);
+        var riepilogo = WebUtility.HtmlDecode(await c.GetStringAsync($"/Cedolini/Riepilogo?{con}"));
+        Assert.NotEqual(senza, riepilogo);
+        Assert.DoesNotContain("Variabili del mese corrette nella schermata", riepilogo); // le note informative non si mostrano
+    }
+
+    [Fact]
+    public async Task Il_pdf_si_scarica_e_si_salva_tra_le_buste_paga()
+    {
+        var (az, rossi, _) = await Dati();
+        var c = await Consulente();
+        var q = $"AziendaId={az}&DipendenteId={rossi}&Anno=2026&Mese=9";
+
+        var pdf = await c.GetAsync($"/Cedolini/Pdf?{q}");
+        Assert.Equal("application/pdf", pdf.Content.Headers.ContentType!.MediaType);
+        var byte0 = await pdf.Content.ReadAsByteArrayAsync();
+        Assert.True(byte0.AsSpan().StartsWith("%PDF-"u8));
+        Assert.Contains("RSSMRA85T10A562S", pdf.Content.Headers.ContentDisposition!.FileName); // abbinato al dipendente dal nome
+
+        Dictionary<string, string> Campi() => new()
+        {
+            ["AziendaId"] = az.ToString(), ["DipendenteId"] = rossi.ToString(), ["Anno"] = "2026", ["Mese"] = "9", ["Tipo"] = "Ordinario",
+            ["VariabiliModificate"] = "true", ["OreStraordinario"] = "5",
+        };
+        var html = WebUtility.HtmlDecode(await (await c.InviaForm($"/Cedolini?{q}", "/Cedolini/Salva?pubblica=false", Campi())).Content.ReadAsStringAsync());
+        Assert.Empty(_app.ErroriServer);
+        Assert.Contains("Cedolino salvato come bozza", html);
+        Assert.Contains("value=\"5\"", html); // si torna alla schermata con gli stessi valori
+        var busta = await _app.ConDb(db => db.BustePaga.SingleAsync());
+        Assert.Equal(CL.Domain.BustePaga.StatoBustaPaga.Bozza, busta.Stato);
+        Assert.True(busta.Netto > 0 && busta.Lordo > busta.Netto);
+
+        // Stesso mese e tipo: non si duplica.
+        html = WebUtility.HtmlDecode(await (await c.InviaForm($"/Cedolini?{q}", "/Cedolini/Salva?pubblica=true", Campi())).Content.ReadAsStringAsync());
+        Assert.Contains("Esiste già un cedolino", html);
+        Assert.Equal(1, await _app.ConDb(db => db.BustePaga.CountAsync()));
+
+        // Eliminata la bozza, si pubblica direttamente.
+        await _app.ConDb(async db => { db.BustePaga.RemoveRange(db.BustePaga); return await db.SaveChangesAsync(); });
+        html = WebUtility.HtmlDecode(await (await c.InviaForm($"/Cedolini?{q}", "/Cedolini/Salva?pubblica=true", Campi())).Content.ReadAsStringAsync());
+        Assert.Contains("Cedolino pubblicato", html);
+        Assert.Equal(CL.Domain.BustePaga.StatoBustaPaga.Pubblicata, await _app.ConDb(db => db.BustePaga.Select(b => b.Stato).SingleAsync()));
+    }
+
+    [Fact]
+    public async Task Senza_dipendente_l_anteprima_invita_a_scegliere()
+    {
+        await Dati();
+        var c = await Consulente();
+        Assert.Contains("Scegli azienda, dipendente e mese", WebUtility.HtmlDecode(await c.GetStringAsync("/Cedolini/Anteprima")));
     }
 
     [Fact]
@@ -115,5 +191,37 @@ public sealed class CcnlWebTests : IDisposable
 
         await c.InviaForm($"/Dipendenti/Assumi/{dipId}", $"/Dipendenti/Assumi/{dipId}", Campi("h011"));
         Assert.Equal("H011", await _app.ConDb(db => db.Contratti.Select(x => x.Ccnl).SingleAsync()));
+    }
+}
+
+public sealed class DatiDiProvaTests : IDisposable
+{
+    private readonly AppFactory _app = new();
+    public void Dispose() => _app.Dispose();
+
+    [Fact]
+    public async Task L_azienda_fittizia_si_crea_e_tutti_i_cedolini_si_calcolano()
+    {
+        await _app.CreaUtente("consulente@studio.it", Ruoli.Consulente);
+        await CL.Web.Infrastruttura.DatiDiProva.EseguiAsync(_app.Services, azzera: false, crea: true);
+        var persone = await _app.ConDb(db => db.Dipendenti.Select(d => new { d.Id, d.Cognome }).ToListAsync());
+        Assert.Equal(5, persone.Count);
+        using var scope = _app.Services.CreateScope();
+        var paghe = scope.ServiceProvider.GetRequiredService<CL.Web.Infrastruttura.ServizioPaghe>();
+        foreach (var p in persone)
+        {
+            var esito = await paghe.CalcolaAsync(p.Id, 2026, 11, new CL.Web.Infrastruttura.OpzioniCalcolo());
+            var cedolino = esito.DelMese(11).Single(c => c.Tipo == CL.Domain.BustePaga.TipoCedolino.Ordinario);
+            Assert.True(cedolino.Netto > 0, $"Netto di {p.Cognome}");
+        }
+        // Davide Colombo: la malattia di novembre comunicata dall'azienda entra nel cedolino.
+        var colombo = persone.Single(p => p.Cognome == "Colombo").Id;
+        var nov = (await paghe.CalcolaAsync(colombo, 2026, 11, new CL.Web.Infrastruttura.OpzioniCalcolo())).DelMese(11).Last();
+        Assert.Contains(nov.Voci, v => v.Codice == CL.Domain.Paghe.CodiciVoce.AssenzaMalattia);
+        // Ripetere non duplica; azzerare elimina tutto.
+        await CL.Web.Infrastruttura.DatiDiProva.EseguiAsync(_app.Services, azzera: false, crea: true);
+        Assert.Equal(1, await _app.ConDb(db => db.Aziende.CountAsync()));
+        await CL.Web.Infrastruttura.DatiDiProva.EseguiAsync(_app.Services, azzera: true, crea: false);
+        Assert.Equal(0, await _app.ConDb(db => db.Dipendenti.CountAsync()));
     }
 }

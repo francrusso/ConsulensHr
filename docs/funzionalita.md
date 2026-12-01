@@ -238,12 +238,18 @@ si può scrivere anche alla vecchia maniera ("4", "5S", "3S").
 - **Anno intero**: si elaborano in sequenza i mesi da gennaio, con quattordicesima a luglio (commercio), tredicesima e
   conguaglio fiscale a dicembre o alla cessazione. Le addizionali dell'anno prima si stimano rielaborando l'anno
   precedente, oppure il consulente le scrive a mano.
-- **Opzioni del consulente**: qualifica (se diversa da quella proposta dal livello), valore del buono pasto, reddito
-  annuo presunto, addizionali dell'anno precedente.
+- **Schermata di emissione**: a sinistra i campi in quattro sezioni (dipendente e periodo, inquadramento con qualifica e
+  reddito presunto, variabili del mese, addizionali dell'anno precedente) già compilati dal portale e modificabili; a
+  destra l'anteprima del documento su foglio A4, con zoom, apertura in una nuova scheda e "Scarica PDF" (stampa del
+  documento dal browser). Ogni modifica aggiorna anteprima e riepilogo (lordo, trattenute, netto, costo azienda, cose
+  da verificare) senza ricaricare; azienda, dipendente e periodo ricaricano la pagina. Le variabili corrette a mano
+  valgono solo per il mese mostrato ("Riprendi dalla comunicazione presenze" le annulla).
 - **Avvisi**: tutto ciò che il calcolo non sa o approssima (CCNL non gestito, comunicazione presenze mancante, comuni
   con esenzioni particolari, agevolazioni regionali per figli non applicate…).
-- Il calcolo non salva nulla: la pagina si stampa (o si salva in PDF dal browser) e il cedolino ufficiale si carica
-  ancora da *Carica busta paga*.
+- **PDF ed emissione**: "Scarica PDF" genera il PDF sul server (QuestPDF, licenza Community), con lo stesso disegno
+  dell'anteprima. "Salva come bozza" e "Pubblica al dipendente" lo mettono tra le buste paga della persona (stesso
+  percorso del caricamento, con lordo e netto; la pubblicazione manda l'avviso). Un cedolino dello stesso mese e tipo già
+  presente blocca il salvataggio: va eliminato prima dalle buste paga.
 
 Parametri normativi in `src/CL.Domain/Paghe/Normativa` (INPS circ. 6/2026, IRPEF L. 199/2025, addizionali regionali
 MEF 2025-2026, addizionali comunali dall'open data MEF in `addizionali_comunali.csv`) e CCNL in `src/CL.Domain/Paghe/Ccnl`:
