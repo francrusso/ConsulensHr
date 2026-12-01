@@ -76,6 +76,10 @@ public sealed class DefinizioneCcnl
     public required int NumeroScatti { get; init; }
     public required int AnniPerScatto { get; init; }
     public required IReadOnlyDictionary<string, decimal> ImportoScatto { get; init; }
+    /// <summary>Scatti aboliti per i nuovi assunti: maturano solo per chi era in forza a questa data (CCNL CED: 31.12.2018).</summary>
+    public DateOnly? ScattiSoloInForzaAl { get; init; }
+    /// <summary>Nome in busta dell'elemento fisso oltre al minimo (EDR del motore), se il CCNL lo chiama in modo suo.</summary>
+    public string? NomeEdr { get; init; }
     public required Maggiorazioni Maggiorazioni { get; init; }
     public required TrattamentoMalattia Malattia { get; init; }
     public required IReadOnlyList<ContributoContrattuale> Contributi { get; init; }
@@ -111,6 +115,7 @@ public sealed class DefinizioneCcnl
     /// </summary>
     public int ScattiMaturati(DateOnly inizioAnzianita, DateOnly data)
     {
+        if (ScattiSoloInForzaAl is { } limite && inizioAnzianita > limite) return 0;
         var n = 0;
         while (n < NumeroScatti)
         {

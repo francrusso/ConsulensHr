@@ -30,7 +30,7 @@ else
                 ("Email", V(p.LegaleEmail)), ("Telefono", V(p.LegaleTelefono)),
                 ("Titolari effettivi", p.TitolariEffettivi.Count == 0 ? "il legale rappresentante"
                     : string.Join(", ", p.TitolariEffettivi.Select(t => $"{t.Cognome} {t.Nome}" + (t.Quota is { } q ? $" ({q:0.##}%)" : ""))))]),
-            (4, "Contratto e posizioni", p.SenzaContratti ? [("Contratti", "Nessun contratto attivo per ora")] : [("CCNL", V(p.Ccnl)), ("Settimana", p.GiorniLavorativiSettimana is { } gl ? $"{gl} giorni, {p.OreSettimanali:0.##} ore" : "—"),
+            (4, "Contratto e posizioni", p.SenzaContratti ? [("Contratti", "Nessun contratto attivo per ora")] : [("CCNL", CL.Domain.Paghe.Ccnl.ArchivioCnel.Descrizione(p.Ccnl)), ("Settimana", p.GiorniLavorativiSettimana is { } gl ? $"{gl} giorni, {p.OreSettimanali:0.##} ore" : "—"),
                 ("Matricola INPS", V(p.MatricolaInps)), ("CSC e codici autorizzazione", V(string.Join(" · ", new[] { p.Csc, p.CodiciAutorizzazione }.Where(x => x is not null)))),
                 ("INAIL", p.InailCodiceDitta is null ? "—" : $"ditta {p.InailCodiceDitta} · PAT {p.InailPat}"),
                 ("Voci di tariffa INAIL", p.VociInail.Count == 0 ? "—" : string.Join(", ", p.VociInail.Select(v => $"{v.Voce} ({v.Tasso:0.##}‰)"))),
@@ -73,8 +73,7 @@ else
                 il consulente tratterà i dati dell'azienda e dei dipendenti come responsabile del trattamento (art. 28 GDPR) per la gestione degli adempimenti di lavoro.
             </label>
         </div>
-        <div class="d-flex justify-content-between">
-            <a asp-action="Index" asp-route-aziendaId="@aziendaId" asp-route-passo="@(p.Subentro ? CL.Domain.Aziende.ProfiloAzienda.PassoSubentro : 5)" class="btn btn-outline-secondary"><i class="ri-arrow-left-line" aria-hidden="true"></i> Indietro</a>
+        <div class="d-flex justify-content-end">
             <button type="submit" class="btn btn-primary"><i class="ri-check-line" aria-hidden="true"></i> Conferma e invia al consulente</button>
         </div>
     </form>

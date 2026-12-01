@@ -5,11 +5,13 @@
     // Solo il super amministratore vede la colonna con i consulenti di ogni azienda.
     var colonnaConsulente = Utente.IsAmministratore;
     var consulentiAziende = ViewBag.ConsulentiAziende as Dictionary<Guid, string> ?? new();
-    // Pillole per stato, come nell'elenco del personale: di default tutte, anche le disattivate.
+    // Pillole per stato, come nell'elenco del personale: di default tutte, anche le archiviate.
     var statoScelto = ViewBag.Stato as StatoAzienda?;
     var conteggi = (Dictionary<StatoAzienda, int>)ViewBag.Conteggi;
     var consulenteId = Context.Request.Query["consulenteId"].FirstOrDefault();
     var colonne = colonnaConsulente ? 7 : 6;
+    // Dopo archiviazione, ripristino o eliminazione si torna all'elenco con gli stessi filtri.
+    var ritorno = Context.Request.Path + Context.Request.QueryString;
 }
 
 <div class="breadcrumb-titolo d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
@@ -76,8 +78,29 @@
                         <td data-label="Stato"><span class="badge badge-stato" style="--colore-stato:@a.Stato.Colore()"><span class="pallino-stato" aria-hidden="true"></span>@a.Stato.Descrizione()</span></td>
                         <td data-label="Azioni">
                             <div class="customer-actions">
-                                <a asp-action="Dettaglio" asp-route-id="@a.Id" aria-label="Visualizza azienda" title="Visualizza azienda"><i class="ri-eye-line" aria-hidden="true"></i></a>
-                                <a asp-action="Modifica" asp-route-id="@a.Id" aria-label="Modifica azienda" title="Modifica azienda"><i class="ri-pencil-line" aria-hidden="true"></i></a>
+                                @* Nome e matita portano alla stessa schermata: il Profilo azienda. *@
+                                <a asp-action="Dettaglio" asp-route-id="@a.Id" aria-label="Apri e modifica @a.RagioneSociale" title="Apri e modifica"><i class="ri-pencil-line" aria-hidden="true"></i></a>
+                                @* Archivia / ripristina; un'azienda archiviata si può anche eliminare (conferma con la ragione sociale). *@
+                                <form asp-action="CambiaStato" asp-route-id="@a.Id" method="post" class="d-inline"
+                                      onsubmit="return confirm(this.dataset.conferma);"
+                                      data-conferma="@(a.Attiva ? $"Archiviare {a.RagioneSociale}? Non comparirà più tra le aziende attive; i dati restano e si può ripristinare." : $"Ripristinare {a.RagioneSociale} tra le aziende attive?")">
+                                    <input type="hidden" name="ritorno" value="@ritorno" />
+                                    @if (a.Attiva)
+                                    {
+                                        <button type="submit" title="Archivia azienda" aria-label="Archivia @a.RagioneSociale"><i class="ri-archive-line" aria-hidden="true"></i></button>
+                                    }
+                                    else
+                                    {
+                                        <button type="submit" title="Ripristina azienda" aria-label="Ripristina @a.RagioneSociale"><i class="ri-inbox-unarchive-line" aria-hidden="true"></i></button>
+                                    }
+                                </form>
+                                @if (!a.Attiva)
+                                {
+                                    <button type="button" class="text-danger" title="Elimina azienda" aria-label="Elimina @a.RagioneSociale"
+                                            data-bs-toggle="modal" data-bs-target="#eliminaAzienda" data-id="@a.Id" data-nome="@a.RagioneSociale">
+                                        <i class="ri-delete-bin-line" aria-hidden="true"></i>
+                                    </button>
+                                }
                             </div>
                         </td>
                     </tr>
@@ -86,3 +109,39 @@
         </table>
     </div>
 </section>
+
+@* Eliminazione definitiva di un'azienda archiviata: la finestra si compila con l'azienda della riga cliccata. *@
+<div class="modal fade" id="eliminaAzienda" tabindex="-1" aria-labelledby="titoloEliminaAzienda" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form asp-action="Elimina" method="post" class="modal-content" id="formEliminaAzienda">
+            <input type="hidden" name="ritorno" value="@ritorno" />
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="titoloEliminaAzienda">Eliminare <span data-nome-azienda></span>?</h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Chiudi"></button>
+            </div>
+            <div class="modal-body">
+                <p>Si cancellano per sempre l'azienda e tutti i suoi dati: personale e contratti, buste paga, CU, documenti e archivio
+                    storico, presenze, richieste, turni, team e gli accessi al portale di referenti e dipendenti. <strong>Non si può annullare.</strong></p>
+                <p class="small text-body-secondary">Prima scarica i documenti che lo studio deve conservare per legge.</p>
+                <label for="confermaEliminaAzienda" class="form-label">Per confermare scrivi <strong data-nome-azienda></strong></label>
+                <input id="confermaEliminaAzienda" name="conferma" class="form-control" autocomplete="off" required />
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-primary" data-bs-dismiss="modal">Annulla</button>
+                <button type="submit" class="btn btn-danger"><i class="ri-delete-bin-line" aria-hidden="true"></i> Elimina definitivamente</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        // La finestra di eliminazione prende azienda e indirizzo dal pulsante della riga.
+        document.getElementById('eliminaAzienda')?.addEventListener('show.bs.modal', e => {
+            const b = e.relatedTarget, form = document.getElementById('formEliminaAzienda');
+            form.action = '@Url.Action("Elimina")/' + b.dataset.id;
+            form.querySelectorAll('[data-nome-azienda]').forEach(x => x.textContent = b.dataset.nome);
+            form.conferma.value = '';
+        });
+    </script>
+}

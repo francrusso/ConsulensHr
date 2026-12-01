@@ -81,7 +81,7 @@ public static class MotorePaghe
         string Desc(string d) => frazione < 1 ? $"{d} ({frazione * ccnl.DivisoreGiornaliero:0}/26)" : d;
         Competenza(c, CodiciVoce.PagaBase, Desc("Paga base"), A(ret.PagaBase * frazione));
         Competenza(c, CodiciVoce.Contingenza, Desc("Indennità di contingenza"), A(ret.Contingenza * frazione));
-        if (ret.Edr > 0) Competenza(c, CodiciVoce.Edr, Desc(ccnl.Settore == SettoreInps.Terziario ? "Terzo elemento ed elementi distinti" : "Elemento distinto della retribuzione"), A(ret.Edr * frazione));
+        if (ret.Edr > 0) Competenza(c, CodiciVoce.Edr, Desc(ccnl.NomeEdr ?? (ccnl.Settore == SettoreInps.Terziario ? "Terzo elemento ed elementi distinti" : "Elemento distinto della retribuzione")), A(ret.Edr * frazione));
         if (ret.ScattiPt > 0) Competenza(c, CodiciVoce.Scatti, Desc($"Scatti di anzianità ({ret.NumeroScatti})"), A(ret.ScattiPt * frazione));
         if (ret.Superminimo > 0) Competenza(c, CodiciVoce.Superminimo, Desc("Superminimo individuale"), A(ret.Superminimo * frazione));
         var retribuzioneOrdinaria = c.TotaleCompetenze;

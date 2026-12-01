@@ -7,7 +7,7 @@ namespace CL.Web.Infrastruttura;
 /// <summary>
 /// Elimina per sempre un'azienda con tutti i suoi dati: personale (contratti, richieste, presenze, turni, saldi, profili),
 /// buste paga, CU, documenti, archivio storico, team, chiusure, profilo e gli accessi di referenti e dipendenti (con le
-/// loro notifiche). Si può solo per un'azienda già disattivata e scrivendo la ragione sociale come conferma.
+/// loro notifiche). Si può solo per un'azienda già archiviata (disattivata) e scrivendo la ragione sociale come conferma.
 /// Il database si aggiorna in un'unica transazione; i file nell'archivio si cancellano dopo, a eliminazione riuscita.
 /// </summary>
 public sealed class EliminazioneAzienda(AppDbContext db, IArchivioDocumenti archivio, ILogger<EliminazioneAzienda> logger)
@@ -17,7 +17,7 @@ public sealed class EliminazioneAzienda(AppDbContext db, IArchivioDocumenti arch
     {
         var azienda = await db.Aziende.AsNoTracking().FirstOrDefaultAsync(a => a.Id == aziendaId);
         if (azienda is null) return "Azienda non trovata.";
-        if (azienda.Attiva) return "Prima disattiva l'azienda: si possono eliminare solo le aziende disattivate.";
+        if (azienda.Attiva) return "Prima archivia l'azienda: si possono eliminare solo le aziende archiviate.";
         if (!string.Equals((conferma ?? "").Trim(), azienda.RagioneSociale.Trim(), StringComparison.CurrentCultureIgnoreCase))
             return "Per confermare scrivi esattamente la ragione sociale dell'azienda.";
 

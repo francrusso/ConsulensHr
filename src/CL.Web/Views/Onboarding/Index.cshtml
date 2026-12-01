@@ -1,20 +1,18 @@
 @model OnboardingViewModel
 @inject UtenteCorrente Utente
 @*
-    Percorso guidato (profilo da completare): passi numerati, si torna solo a quelli già fatti.
-    Profilo completo: le stesse sezioni come schede, più "Tipi di richiesta".
-    È la stessa pagina per il referente e per il consulente (che arriva da Aziende): cambiano solo i permessi. Il consulente
-    ha in più le azioni dello studio nell'intestazione e, in fondo, i referenti con accesso al portale.
+    Unica schermata dell'azienda, da qualunque punto si arrivi (elenco, matita, notifiche, menù del referente) e in qualunque
+    stato: sezioni a schede, sempre le stesse, apribili in qualsiasi ordine. Finché il profilo non è completo le sezioni ancora
+    da compilare hanno un pallino e "Salva" porta alla sezione successiva; il Riepilogo è sempre l'ultima scheda.
+    Il consulente ha in più le azioni dello studio nell'intestazione e i referenti con accesso al portale.
 *@
 @{
     var p = Model.Profilo;
     var completo = p.Completato;
-    ViewData["Title"] = completo || Model.PerContoAzienda ? "Profilo azienda" : "Benvenuto in Consulens HR";
+    ViewData["Title"] = "Profilo azienda";
     ViewData["Completo"] = completo; // i pulsanti delle sezioni: "Salva" invece di "Salva e continua"
     ViewData["Subentro"] = Model.Profilo.Subentro; // chi cambia consulente ha già le posizioni
     var aziendaId = Model.PerContoAzienda ? Model.AziendaId : (Guid?)null;
-    // Numero mostrato: per una nuova attività il passo "Cambio consulente" non c'è e il riepilogo diventa il 6.
-    int Numero(int passo) => !p.Subentro && passo > CL.Domain.Aziende.ProfiloAzienda.PassoSubentro ? passo - 1 : passo;
     if (aziendaId is not null) ViewData["AziendaIdOnboarding"] = aziendaId; // i form del consulente indicano l'azienda (_AziendaId)
     if (Model.PerContoAzienda) ViewData["Percorso"] = new List<(string Nome, string? Link)> { ("Aziende", Url.Action("Index", "Aziende")) };
     var titoliSchede = new (int Passo, string Titolo, string Icona)[]
@@ -23,13 +21,16 @@
         (4, "Contratto e posizioni", "ri-file-text-line"), (5, "Paghe e referenti", "ri-bank-card-line"),
         (CL.Domain.Aziende.ProfiloAzienda.PassoSubentro, "Cambio consulente", "ri-exchange-line"),
         (OnboardingController.PassoRichieste, "Tipi di richiesta", "ri-toggle-line"),
+        (CL.Domain.Aziende.ProfiloAzienda.UltimoPasso, "Riepilogo", "ri-file-list-3-line"),
     };
+    // Sezione ancora da compilare (solo finché il profilo non è completo): il dominio tiene il primo passo non salvato.
+    bool DaFare(int passo) => !completo && passo < CL.Domain.Aziende.ProfiloAzienda.UltimoPasso && passo >= p.Passo;
 }
 <div class="breadcrumb-titolo mb-3">
     <h1 class="titolo-pagina mb-0">@ViewData["Title"]</h1>
     @if (!completo && !Model.PerContoAzienda)
     {
-        <p class="text-body-secondary mb-0">Prima di iniziare servono alcune informazioni sull'azienda: il consulente le usa per gestire assunzioni, paghe e adempimenti. Ci vogliono circa 10 minuti e puoi interrompere quando vuoi: i dati di ogni passo restano salvati.</p>
+        <p class="text-body-secondary mb-0"><strong>Benvenuto in Consulens HR.</strong> Prima di iniziare servono alcune informazioni sull'azienda: il consulente le usa per gestire assunzioni, paghe e adempimenti. Ci vogliono circa 10 minuti e puoi interrompere quando vuoi: i dati di ogni passo restano salvati.</p>
     }
 </div>
 
@@ -50,7 +51,7 @@
                     <h2 class="fs-5 mb-0 text-breadcrumb nome-profilo d-flex align-items-center gap-2 flex-wrap">
                         @Model.Azienda.RagioneSociale.ToUpperInvariant()
                         <span class="badge badge-stato" style="--colore-stato:@(completo ? "#2FBA6C" : "#F2B544")"><span class="pallino-stato" aria-hidden="true"></span>@(completo ? "Profilo completo" : "Da completare")</span>
-                        @if (!Model.Azienda.Attiva) { <span class="badge badge-stato" style="--colore-stato:#9AA3AE"><span class="pallino-stato" aria-hidden="true"></span>Disattivata</span> }
+                        @if (!Model.Azienda.Attiva) { <span class="badge badge-stato" style="--colore-stato:#9AA3AE"><span class="pallino-stato" aria-hidden="true"></span>Archiviata</span> }
                     </h2>
                     <div class="azienda-profilo">@string.Join(" · ", new[] { p.FormaGiuridica, "P.IVA " + Model.Azienda.PartitaIva.Valore, Model.Azienda.Comune }.Where(x => !string.IsNullOrWhiteSpace(x)))</div>
                     @if (Model.PerContoAzienda && Utente.IsAmministratore)
@@ -67,12 +68,12 @@
                     <a asp-controller="Dipendenti" asp-action="Index" asp-route-aziendaId="@Model.AziendaId" class="btn btn-outline-primary btn-sm"><i class="ri-team-line" aria-hidden="true"></i> Personale (@Model.Personale)</a>
                     <a asp-controller="Team" asp-action="Organigramma" asp-route-aziendaId="@Model.AziendaId" class="btn btn-outline-primary btn-sm"><i class="ri-organization-chart" aria-hidden="true"></i> Organigramma</a>
                     <form asp-controller="Aziende" asp-action="CambiaStato" asp-route-id="@Model.AziendaId" method="post" class="m-0"
-                          onsubmit="@(Model.Azienda.Attiva ? "return confirm('Disattivare questa azienda? Non comparirà più tra le aziende attive.');" : null)">
-                        <button type="submit" class="btn btn-outline-primary btn-sm"><i class="@(Model.Azienda.Attiva ? "ri-forbid-line" : "ri-checkbox-circle-line")" aria-hidden="true"></i> @(Model.Azienda.Attiva ? "Disattiva" : "Riattiva")</button>
+                          onsubmit="@(Model.Azienda.Attiva ? "return confirm('Archiviare questa azienda? Non comparirà più tra le aziende attive; i dati restano e si può ripristinare.');" : null)">
+                        <button type="submit" class="btn btn-outline-primary btn-sm"><i class="@(Model.Azienda.Attiva ? "ri-archive-line" : "ri-inbox-unarchive-line")" aria-hidden="true"></i> @(Model.Azienda.Attiva ? "Archivia" : "Ripristina")</button>
                     </form>
                     @if (!Model.Azienda.Attiva)
                     {
-                        @* Solo un'azienda disattivata si può eliminare, con la conferma nella finestra in fondo alla pagina. *@
+                        @* Solo un'azienda archiviata si può eliminare, con la conferma nella finestra in fondo alla pagina. *@
                         <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#eliminaAzienda"><i class="ri-delete-bin-line" aria-hidden="true"></i> Elimina</button>
                     }
                 }
@@ -113,47 +114,22 @@
     </div>
 </div>
 
-@if (completo)
-{
-    @* Profilo completo: sezioni come schede, con le stesse pillole della scheda della persona. *@
-    <nav class="invoice-filter-categories mb-3 schede-profilo-azienda" aria-label="Sezioni del profilo">
-        @foreach (var (passo, titolo, icona) in titoliSchede.Where(t => t.Passo != CL.Domain.Aziende.ProfiloAzienda.PassoSubentro || p.Subentro))
-        {
-            <a class="badge-filtro-categoria @(Model.Passo == passo ? "active" : "")" aria-current="@(Model.Passo == passo ? "page" : null)"
-               asp-action="Index" asp-route-aziendaId="@aziendaId" asp-route-passo="@passo"><i class="@icona" aria-hidden="true"></i> @titolo</a>
-        }
-    </nav>
-}
-else
-{
-    <nav aria-label="Passi del profilo" class="mb-4">
-        <ol class="passi-onboarding">
-            @for (var i = 1; i <= OnboardingViewModel.Titoli.Length; i++)
-            {
-                if (i == CL.Domain.Aziende.ProfiloAzienda.PassoSubentro && !p.Subentro) { continue; } // solo per chi cambia consulente
-                var stato = i == Model.Passo ? "corrente" : i < p.Passo ? "fatto" : "da-fare";
-                <li class="passo-@stato">
-                    @if (stato != "da-fare" && i != Model.Passo)
-                    {
-                        <a asp-action="Index" asp-route-aziendaId="@aziendaId" asp-route-passo="@i"><span class="numero">@(stato == "fatto" ? "✓" : Numero(i).ToString())</span><span class="titolo">@OnboardingViewModel.Titoli[i - 1]</span></a>
-                    }
-                    else
-                    {
-                        <span aria-current="@(i == Model.Passo ? "step" : null)"><span class="numero">@Numero(i)</span><span class="titolo">@OnboardingViewModel.Titoli[i - 1]</span></span>
-                    }
-                </li>
-            }
-        </ol>
-    </nav>
-}
+@* Sezioni come schede, sempre le stesse per tutti e in ogni stato del profilo. *@
+<nav class="invoice-filter-categories mb-3 schede-profilo-azienda" aria-label="Sezioni del profilo">
+    @foreach (var (passo, titolo, icona) in titoliSchede.Where(t => t.Passo != CL.Domain.Aziende.ProfiloAzienda.PassoSubentro || p.Subentro))
+    {
+        <a class="badge-filtro-categoria @(Model.Passo == passo ? "active" : "")" aria-current="@(Model.Passo == passo ? "page" : null)"
+           asp-action="Index" asp-route-aziendaId="@aziendaId" asp-route-passo="@passo"><i class="@icona" aria-hidden="true"></i> @titolo
+            @if (DaFare(passo)) { <span class="pallino-da-fare" title="Da compilare"></span><span class="visually-hidden"> (da compilare)</span> }</a>
+    }
+</nav>
 
 @{
     var titoloSezione = titoliSchede.FirstOrDefault(t => t.Passo == Model.Passo);
 }
 <section class="card radius-15 p-3 p-md-4 modulo-profilo-azienda" aria-labelledby="titoloPasso">
     <h2 class="titolo-sezione-profilo d-flex align-items-center gap-2" id="titoloPasso">
-        @if (completo && titoloSezione.Titolo is not null) { <i class="@titoloSezione.Icona" aria-hidden="true"></i> @titoloSezione.Titolo }
-        else { @($"{Numero(Model.Passo)}. {OnboardingViewModel.Titoli[Model.Passo - 1]}") }
+        <i class="@titoloSezione.Icona" aria-hidden="true"></i> @titoloSezione.Titolo
     </h2>
     @switch (Model.Passo)
     {

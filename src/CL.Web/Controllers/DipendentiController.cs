@@ -523,7 +523,7 @@ public sealed class DipendentiController(AppDbContext db, UtenteCorrente utente,
         if (d is null || form.ContrattoId is not { } cid || d.Contratti.All(c => c.Id != cid)) return NotFound();
         if (form.Tipo.IsSubordinato())
         {
-            if (string.IsNullOrWhiteSpace(form.Ccnl)) ModelState.AddModelError("", "Inserisci il CCNL.");
+            form.Ccnl = CcnlDallArchivio(form.Ccnl, "") ?? form.Ccnl;
             if (string.IsNullOrWhiteSpace(form.Livello)) ModelState.AddModelError("", "Inserisci il livello.");
         }
         if (ModelState.IsValid)
@@ -746,7 +746,10 @@ public sealed class DipendentiController(AppDbContext db, UtenteCorrente utente,
     {
         var d = await Trova(id);
         if (d is null) return NotFound();
-        return View(new ContrattoForm { DipendenteId = d.Id, NomeDipendente = d.NomeCompleto, DataInizio = Oggi });
+        // Proposto il CCNL indicato dall'azienda nel suo profilo (se è una voce dell'archivio).
+        var ccnlAzienda = await db.ProfiliAzienda.Where(p => p.AziendaId == d.AziendaId).Select(p => p.Ccnl).FirstOrDefaultAsync();
+        return View(new ContrattoForm { DipendenteId = d.Id, NomeDipendente = d.NomeCompleto, DataInizio = Oggi,
+            Ccnl = CL.Domain.Paghe.Ccnl.ArchivioCnel.Trova(ccnlAzienda)?.Codice });
     }
 
     /// <summary>Nuovo contratto (o incarico, per i professionisti esterni): il dominio rifiuta i periodi sovrapposti.</summary>
@@ -758,7 +761,7 @@ public sealed class DipendentiController(AppDbContext db, UtenteCorrente utente,
         form.NomeDipendente = d.NomeCompleto;
         if (form.Tipo.IsSubordinato())
         {
-            if (string.IsNullOrWhiteSpace(form.Ccnl)) ModelState.AddModelError(nameof(form.Ccnl), "Inserisci il CCNL.");
+            form.Ccnl = CcnlDallArchivio(form.Ccnl, nameof(form.Ccnl)) ?? form.Ccnl;
             if (string.IsNullOrWhiteSpace(form.Livello)) ModelState.AddModelError(nameof(form.Livello), "Inserisci il livello.");
         }
         if (!ModelState.IsValid) return View(form);

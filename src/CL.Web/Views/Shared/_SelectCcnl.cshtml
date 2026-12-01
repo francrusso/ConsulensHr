@@ -1,0 +1,16 @@
+@model (string Nome, string Id, string? Valore, string? IdLivello)
+@using CL.Domain.Paghe.Ccnl
+@* Select del CCNL dall'archivio CNEL con ricerca sul server (wwwroot/js/ccnl.js); si salva il codice CNEL.
+   Un valore vecchio scritto a mano resta visibile ma va sostituito con una voce dell'elenco. *@
+@{
+    var voce = ArchivioCnel.Trova(Model.Valore);
+    var testoLibero = voce is null && !string.IsNullOrWhiteSpace(Model.Valore);
+}
+<select name="@Model.Nome" id="@Model.Id" class="form-select" data-ccnl="@Model.IdLivello" aria-required="true"
+        data-livelli="@(voce is null ? "" : string.Join(",", CatalogoCcnl.Tutti.FirstOrDefault(c => c.CodiceCnel == voce.Codice)?.Livelli ?? []))">
+    <option value="">Cerca per nome, settore o codice…</option>
+    @if (voce is not null) { <option value="@voce.Codice" selected>@voce.Etichetta</option> }
+    else if (testoLibero) { <option value="@Model.Valore" selected>@Model.Valore (da scegliere dall'elenco)</option> }
+</select>
+@if (testoLibero) { <div class="form-text text-danger">CCNL scritto a mano: sceglilo dall'archivio CNEL.</div> }
+else { <div class="form-text">Archivio nazionale dei CCNL del CNEL.</div> }

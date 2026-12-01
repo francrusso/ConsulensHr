@@ -39,6 +39,18 @@ public abstract class AppController : Controller
         }
     }
 
+    /// <summary>
+    /// Il CCNL scelto deve essere una voce dell'archivio CNEL (si salva il codice, es. "H011"): un testo scritto a mano
+    /// o modificato nel browser non passa. Restituisce il codice normalizzato, o null con l'errore sul campo.
+    /// </summary>
+    protected string? CcnlDallArchivio(string? valore, string campo)
+    {
+        if (string.IsNullOrWhiteSpace(valore)) { ModelState.AddModelError(campo, "Scegli il CCNL dall'elenco."); return null; }
+        if (CL.Domain.Paghe.Ccnl.ArchivioCnel.Trova(valore) is { } v) return v.Codice;
+        ModelState.AddModelError(campo, "Il CCNL va scelto dall'archivio CNEL: cerca per nome, settore o codice.");
+        return null;
+    }
+
     protected void Conferma(string messaggio) => TempData["Messaggio"] = messaggio;
     protected void Errore(string messaggio) => TempData["Errore"] = messaggio;
 }

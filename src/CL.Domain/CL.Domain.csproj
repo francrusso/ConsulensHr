@@ -5,5 +5,7 @@
     <EmbeddedResource Include="ValueObjects\comuni.csv" LogicalName="CL.Domain.comuni.csv" />
     <!-- Aliquote dell'addizionale comunale IRPEF (open data del Dipartimento delle Finanze). -->
     <EmbeddedResource Include="Paghe\Normativa\addizionali_comunali.csv" LogicalName="CL.Domain.addizionali_comunali.csv" />
+    <!-- Elenco dei CCNL vigenti dell'archivio nazionale del CNEL. -->
+    <EmbeddedResource Include="Paghe\Ccnl\ccnl_cnel.csv" LogicalName="CL.Domain.ccnl_cnel.csv" />
   </ItemGroup>
 </Project>

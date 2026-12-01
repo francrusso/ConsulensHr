@@ -11,7 +11,7 @@
     </div>
     }
     <div class="row g-3" id="campiPosizioni">
-        <div class="col-md-6"><label asp-for="Ccnl" class="form-label"></label><input asp-for="Ccnl" class="form-control" placeholder="Commercio e terziario (Confcommercio)" /><span asp-validation-for="Ccnl" class="text-danger"></span></div>
+        <div class="col-md-6"><label asp-for="Ccnl" class="form-label"></label><partial name="_SelectCcnl" model="@(("Ccnl", "Ccnl", Model.Ccnl, (string?)null))" /><span asp-validation-for="Ccnl" class="text-danger"></span></div>
         <div class="col-md-3"><label asp-for="GiorniLavorativiSettimana" class="form-label"></label>
             <select asp-for="GiorniLavorativiSettimana" class="form-select"><option value="5">5 (lunedì–venerdì)</option><option value="6">6 (lunedì–sabato)</option></select></div>
         <div class="col-md-3"><label asp-for="OreSettimanali" class="form-label"></label><input asp-for="OreSettimanali" class="form-control" inputmode="decimal" /><span asp-validation-for="OreSettimanali" class="text-danger"></span></div>

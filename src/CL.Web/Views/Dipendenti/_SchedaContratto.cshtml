@@ -33,7 +33,7 @@ else
         </div>
         <dl class="campi-profilo valori-profilo mb-0 solo-lettura">
             <div><dt>Tipo di rapporto</dt><dd>@corrente.Tipo.Descrizione()</dd></div>
-            <div><dt>CCNL</dt><dd>@(string.IsNullOrEmpty(corrente.Ccnl) ? "—" : corrente.Ccnl)</dd></div>
+            <div><dt>CCNL</dt><dd>@CL.Domain.Paghe.Ccnl.ArchivioCnel.Descrizione(corrente.Ccnl)</dd></div>
             <div><dt>Livello</dt><dd>@(string.IsNullOrEmpty(corrente.Livello) ? "—" : corrente.Livello)</dd></div>
             <div><dt>Mansione</dt><dd>@(corrente.Mansione ?? "—")</dd></div>
             <div><dt>Data di inizio</dt><dd>@corrente.DataInizio.ToString("dd/MM/yyyy")</dd></div>
@@ -60,7 +60,7 @@ else
             <input type="hidden" asp-for="@contratto.ContrattoId" />
             <div class="campi-profilo">
                 <div class="campo-largo"><label asp-for="@contratto.Tipo" class="form-label">Tipo di rapporto</label><select asp-for="@contratto.Tipo" asp-items="CL.Web.Controllers.ContrattoForm.Tipi" class="form-select"></select></div>
-                <div><label asp-for="@contratto.Ccnl" class="form-label">CCNL</label><input asp-for="@contratto.Ccnl" class="form-control" /></div>
+                <div class="campo-largo"><label for="contratto_Ccnl" class="form-label">CCNL</label><partial name="_SelectCcnl" model="@(("contratto.Ccnl", "contratto_Ccnl", contratto.Ccnl, (string?)"contratto_Livello"))" /></div>
                 <div><label asp-for="@contratto.Livello" class="form-label"></label><input asp-for="@contratto.Livello" class="form-control" /></div>
                 <div class="campo-largo"><label asp-for="@contratto.Mansione" class="form-label"></label><input asp-for="@contratto.Mansione" class="form-control" placeholder="es. Designer" /></div>
                 <div><label asp-for="@contratto.DataInizio" class="form-label"></label><input asp-for="@contratto.DataInizio" type="date" class="form-control" /></div>
@@ -114,7 +114,7 @@ else
                         <tr>
                             <td class="text-nowrap">@c.DataInizio.ToString("dd/MM/yyyy") – @(c.DataFine?.ToString("dd/MM/yyyy") ?? "…")</td>
                             <td>@c.Tipo.Descrizione()</td>
-                            <td>@(string.IsNullOrEmpty(c.Ccnl) ? "—" : $"{c.Ccnl} · {c.Livello}")</td>
+                            <td>@(string.IsNullOrEmpty(c.Ccnl) ? "—" : $"{CL.Domain.Paghe.Ccnl.ArchivioCnel.Descrizione(c.Ccnl)} · {c.Livello}")</td>
                             <td class="text-end text-nowrap">@E(c.RetribuzioneLordaAnnua)</td>
                             <td><partial name="_DocumentoContratto" model="(idDip, c, false)" /></td>
                         </tr>

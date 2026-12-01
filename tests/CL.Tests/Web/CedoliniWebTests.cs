@@ -4,6 +4,7 @@ using CL.Domain.Dipendenti;
 using CL.Domain.ValueObjects;
 using CL.Infrastructure.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 
 namespace CL.Tests.Web;
 
@@ -66,5 +67,53 @@ public sealed class CedoliniWebTests : IDisposable
         await c.Accedi("hr@acme.it");
         var r = await c.GetAsync("/Cedolini");
         Assert.NotEqual(HttpStatusCode.OK, r.StatusCode);
+    }
+}
+
+public sealed class CcnlWebTests : IDisposable
+{
+    private readonly AppFactory _app = new();
+    public void Dispose() => _app.Dispose();
+
+    [Fact]
+    public async Task La_ricerca_mette_prima_i_ccnl_con_calcolo_del_cedolino()
+    {
+        await _app.CreaUtente("consulente@studio.it", Ruoli.Consulente);
+        var c = _app.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = true });
+        await c.Accedi("consulente@studio.it");
+        var json = await c.GetStringAsync("/Ccnl/Cerca?q=");
+        Assert.Contains("Con calcolo del cedolino", json);
+        Assert.Contains("H011", json);
+        var commercio = await c.GetStringAsync("/Ccnl/Cerca?q=commercio");
+        Assert.Contains("Archivio CNEL", commercio);
+    }
+
+    [Fact]
+    public async Task All_assunzione_il_ccnl_scritto_a_mano_non_passa()
+    {
+        var dipId = await _app.ConDb(async db =>
+        {
+            var acme = new Azienda("Acme S.r.l.", PartitaIva.Parse("01234567897"));
+            var rossi = new Dipendente(acme.Id, "Mario", "Rossi", CodiceFiscale.Parse("RSSMRA85T10A562S"), new DateOnly(1985, 12, 10));
+            db.AddRange(acme, rossi);
+            await db.SaveChangesAsync();
+            return rossi.Id;
+        });
+        await _app.CreaUtente("consulente@studio.it", Ruoli.Consulente);
+        var c = _app.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = true });
+        await c.Accedi("consulente@studio.it");
+        Dictionary<string, string> Campi(string ccnl) => new()
+        {
+            ["DipendenteId"] = dipId.ToString(), ["Tipo"] = "TempoIndeterminato", ["DataInizio"] = "2026-01-01",
+            ["Ccnl"] = ccnl, ["Livello"] = "4", ["RetribuzioneLordaAnnua"] = "28000", ["MensilitaAnnue"] = "14",
+            ["OreSettimanaliFullTime"] = "40", ["PercentualePartTime"] = "100", ["GiorniLavorativiSettimana"] = "5",
+            ["OreFerieAnnue"] = "160", ["OreRolAnnue"] = "72",
+        };
+        var html = WebUtility.HtmlDecode(await (await c.InviaForm($"/Dipendenti/Assumi/{dipId}", "/Dipendenti/Assumi", Campi("Commercio"))).Content.ReadAsStringAsync());
+        Assert.Contains("Il CCNL va scelto dall'archivio CNEL", html);
+        Assert.Equal(0, await _app.ConDb(db => db.Contratti.CountAsync()));
+
+        await c.InviaForm($"/Dipendenti/Assumi/{dipId}", "/Dipendenti/Assumi", Campi("h011"));
+        Assert.Equal("H011", await _app.ConDb(db => db.Contratti.Select(x => x.Ccnl).SingleAsync()));
     }
 }

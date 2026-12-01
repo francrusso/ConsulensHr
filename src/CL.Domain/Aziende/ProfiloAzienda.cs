@@ -4,7 +4,7 @@ using CL.Domain.ValueObjects;
 namespace CL.Domain.Aziende;
 
 public sealed record DatiSocietari(string FormaGiuridica, string? NumeroRea, string CodiceAteco, DateOnly? DataInizioAttivita,
-    string Pec, string? Telefono);
+    string? Pec, string? Telefono);
 
 public sealed record Indirizzo(string Via, string Cap, string Comune, string Provincia)
 {
@@ -234,7 +234,7 @@ public sealed class ProfiloAzienda : Entity
         NumeroRea = Guard.Facoltativo(d.NumeroRea)?.ToUpperInvariant();
         CodiceAteco = Guard.NotEmpty(d.CodiceAteco, "Codice ATECO");
         DataInizioAttivita = d.DataInizioAttivita;
-        Pec = Guard.NotEmpty(d.Pec, "PEC").ToLowerInvariant();
+        Pec = Guard.Facoltativo(d.Pec)?.ToLowerInvariant(); // facoltativa
         Telefono = Guard.Facoltativo(d.Telefono);
         Avanza(1);
     }

@@ -41,23 +41,28 @@ dell'azienda › Organigramma): non ci sono link "indietro" sopra il titolo.
 
 ## Aziende
 
-- **Elenco** (studio): tutte le aziende, anche le disattivate, con la colonna Stato e le pillole Tutte, Attive,
-  Profilo da completare, Disattivate; ricerca per ragione sociale o partita IVA; il super amministratore filtra per
+- **Elenco** (studio): tutte le aziende, anche le archiviate, con la colonna Stato e le pillole Tutte, Attive,
+  Profilo da completare, Archiviate; ricerca per ragione sociale o partita IVA; il super amministratore filtra per
   consulente e vede la colonna "Consulente".
 - **Nuova azienda**: la partita IVA viene verificata sul registro europeo VIES, che precompila ragione sociale e sede.
-- **Scheda**: è la stessa pagina **Profilo azienda** del referente (intestazione con logo e stato, schede o passi del
-  percorso), con in più le azioni dello studio: personale, organigramma, disattivazione,
+- **Scheda e modifica**: una sola schermata, il **Profilo azienda**, da qualunque punto si arrivi (nome o matita
+  nell'elenco, notifiche, utenti, menù del referente; il vecchio indirizzo `/Aziende/Modifica` porta lì). È la stessa
+  pagina del referente (intestazione con logo e stato, sezioni a schede), con in più le azioni dello studio: personale, organigramma, archiviazione,
   consulente assegnato (per il super amministratore) e i referenti con accesso al portale (con invito).
-- **Eliminazione**: un'azienda disattivata si può eliminare per sempre dal suo profilo ("Elimina", scrivendo la ragione
-  sociale come conferma). Si cancellano anche personale, contratti, buste paga, CU, documenti e archivio storico,
+- **Archiviazione**: il consulente archivia un'azienda (non è più tra le attive, i dati restano) e la ripristina, sia
+  dall'elenco (icona nella colonna Azioni) sia dal suo profilo.
+- **Eliminazione**: un'azienda archiviata si può eliminare per sempre dall'elenco o dal suo profilo ("Elimina", scrivendo
+  la ragione sociale come conferma). Si cancellano anche personale, contratti, buste paga, CU, documenti e archivio storico,
   presenze, richieste, turni, team e gli accessi di referenti e dipendenti, con i file nell'archivio.
 
-### Profilo azienda (percorso guidato)
+### Profilo azienda
 
-Il referente lo compila al primo accesso; il consulente può farlo per conto dell'azienda. Ogni passo si salva da sé e si
-può tornare solo ai passi già fatti.
+Il referente lo compila al primo accesso; il consulente può farlo per conto dell'azienda. La pagina è sempre la stessa,
+a schede, in ogni stato: le sezioni si aprono in qualsiasi ordine, ognuna si salva da sé, quelle ancora da compilare hanno
+un pallino giallo e, finché il profilo non è completo, "Salva" porta alla sezione successiva. Il Riepilogo è l'ultima
+scheda: da lì si conferma, solo quando non manca nulla.
 
-1. **Dati societari**: ragione sociale, forma giuridica, codice fiscale, REA, ATECO, inizio attività, PEC, email, telefono.
+1. **Dati societari**: ragione sociale, forma giuridica, codice fiscale, REA, ATECO, inizio attività, PEC (facoltativa), email, telefono.
 2. **Sedi**: sede legale obbligatoria, sede operativa facoltativa (validate sull'elenco ISTAT dei comuni).
 3. **Legale rappresentante**.
 4. **Contratto e posizioni**: CCNL, matricola INPS, codice ditta e PAT INAIL, Cassa Edile, ente bilaterale, fondo
@@ -65,7 +70,7 @@ può tornare solo ai passi già fatti.
 5. **Paghe**: IBAN di addebito, giorno di pagamento, note.
 6. **Riepilogo e conferma privacy** (art. 28 GDPR): il profilo diventa completo e i consulenti dell'azienda ricevono un'email.
 
-A profilo completo i passi diventano schede modificabili, più **Tipi di richiesta**: l'azienda sceglie quali richieste
+La scheda **Tipi di richiesta**: l'azienda sceglie quali richieste
 offrire ai dipendenti (ferie e malattia ci sono sempre; smart working, presenza in ufficio, straordinari e le altre
 assenze si possono disattivare).
 
@@ -86,6 +91,14 @@ In alternativa: Documenti › Nuovo contratto, scegliendo una persona esistente 
 
 Regole: CCNL e livello obbligatori solo per il lavoro dipendente; i professionisti esterni non maturano ferie né ROL;
 almeno 16 anni alla data di inizio; niente contratti sovrapposti; il codice fiscale è unico nell'azienda.
+
+**CCNL dall'archivio CNEL**: nel contratto e nel profilo dell'azienda (passo "Contratto e posizioni") il CCNL non si
+scrive a mano ma si sceglie da una select con ricerca sui CCNL vigenti del settore privato depositati al CNEL (circa
+1.100, file `src/CL.Domain/Paghe/Ccnl/ccnl_cnel.csv`, aggiornamento CNEL al 31.10.2026; `CDIV` per i contratti senza
+codice). Aperta senza testo propone i CCNL con calcolo del cedolino; si cerca per titolo, parti firmatarie o codice.
+Si salva il codice CNEL (es. H011), lo stesso di UniEmens: un testo diverso viene rifiutato. Per i CCNL gestiti dal
+motore paghe il campo del livello suggerisce i livelli. Il nuovo contratto propone il CCNL del profilo dell'azienda.
+I contratti vecchi con il CCNL scritto a mano lo mostrano com'era; alla prima modifica va scelto dall'elenco.
 
 ### Scheda della persona
 
@@ -201,9 +214,11 @@ solo anno e dura al massimo due mesi.
 
 ### Calcolo cedolino (`/Cedolini`, solo studio)
 
-Motore paghe che calcola il cedolino dai dati del portale. Per ora gestisce due CCNL, riconosciuti dal testo scritto nel
-contratto: **Terziario, distribuzione e servizi Confcommercio** (CNEL H011, rinnovo 22.3.2024) e **Metalmeccanica
-industria** (CNEL C011, rinnovo 22.11.2025). Il livello si può scrivere anche alla vecchia maniera ("4", "5S").
+Motore paghe che calcola il cedolino dai dati del portale. Per ora gestisce tre CCNL, riconosciuti dal codice CNEL del
+contratto: **Terziario, distribuzione e servizi Confcommercio** (H011, rinnovo 22.3.2024), **Metalmeccanica industria**
+(C011, rinnovo 22.11.2025) e **CED, imprese ICT, professioni digitali e STP** (H601, Assoced/LAIT – UGL Terziario, rinnovo
+28.7.2025: scatti solo per chi era in forza al 31.12.2018, indennità di funzione dei quadri, EBCE e Fondo EASI). Il livello
+si può scrivere anche alla vecchia maniera ("4", "5S", "3S").
 
 - **Dati usati**: contratto in corso (CCNL, livello, part-time, RAL, data di assunzione per gli scatti), profilo del
   dipendente (residenza al 1° gennaio, familiari a carico, richiesta detrazioni, TFR al fondo), profilo dell'azienda

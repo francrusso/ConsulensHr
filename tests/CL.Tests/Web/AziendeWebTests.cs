@@ -1,3 +1,4 @@
+using CL.Infrastructure.Persistence;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
@@ -197,11 +198,14 @@ public sealed class AziendeWebTests : IDisposable
         var html = WebUtility.HtmlDecode(await consulente.GetStringAsync("/Aziende"));
         Assert.Contains("Alfa S.r.l.", html);
         Assert.Contains("Beta S.r.l.", html);
-        Assert.Contains("Gamma S.r.l.", html); // disattivata, ma in elenco
+        Assert.Contains("Gamma S.r.l.", html); // archiviata, ma in elenco
         Assert.Contains("Tutte <span>(3)</span>", html);
-        Assert.Contains("Disattivate <span>(1)</span>", html);
+        Assert.Contains("Archiviate <span>(1)</span>", html);
 
-        html = WebUtility.HtmlDecode(await consulente.GetStringAsync("/Aziende?stato=disattivate"));
+        html = WebUtility.HtmlDecode(await consulente.GetStringAsync("/Aziende?stato=archiviate"));
+        Assert.Contains("Gamma S.r.l.", html);
+        Assert.DoesNotContain("Alfa S.r.l.", html);
+        html = WebUtility.HtmlDecode(await consulente.GetStringAsync("/Aziende?stato=disattivate")); // vecchi link
         Assert.Contains("Gamma S.r.l.", html);
         Assert.DoesNotContain("Alfa S.r.l.", html);
         html = WebUtility.HtmlDecode(await consulente.GetStringAsync("/Aziende?stato=da-completare"));
@@ -210,7 +214,48 @@ public sealed class AziendeWebTests : IDisposable
     }
 
     [Fact]
-    public async Task Un_azienda_disattivata_si_elimina_con_tutti_i_suoi_dati()
+    public async Task Il_consulente_archivia_ripristina_ed_elimina_dall_elenco()
+    {
+        var consulente = await _app.CreaUtente("studio@test.it", Ruoli.Consulente, amministratore: false);
+        var c = _app.CreateClient(); await c.Accedi("studio@test.it");
+        var (mia, altrui) = await _app.ConDb(async db =>
+        {
+            var a = new Azienda("Alfa S.r.l.", PartitaIva.Parse("01234567897"));
+            var b = new Azienda("Beta S.r.l.", PartitaIva.Parse("12345678903"));
+            db.AddRange(a, b);
+            db.AssegnazioniAziende.Add(new AssegnazioneAzienda { AziendaId = a.Id, UserId = consulente.Id, AssegnataIl = DateTime.UtcNow });
+            await db.SaveChangesAsync();
+            return (a.Id, b.Id);
+        });
+        const string elenco = "/Aziende?stato=archiviate";
+
+        var html = WebUtility.HtmlDecode(await c.GetStringAsync("/Aziende"));
+        Assert.Contains("Archivia Alfa S.r.l.", html);
+        Assert.DoesNotContain("Elimina Alfa S.r.l.", html); // si elimina solo dopo averla archiviata
+
+        // Archiviata dall'elenco: si torna all'elenco (con i suoi filtri) e compare il pulsante di eliminazione.
+        html = await Testo(await c.InviaForm("/Aziende", $"/Aziende/CambiaStato/{mia}", new() { ["ritorno"] = elenco }));
+        Assert.Contains("Alfa S.r.l. è stata archiviata", html);
+        Assert.Contains("Ripristina Alfa S.r.l.", html);
+        Assert.Contains("Elimina Alfa S.r.l.", html);
+        Assert.False(await _app.ConDb(db => db.Aziende.Where(a => a.Id == mia).Select(a => a.Attiva).SingleAsync()));
+
+        // Conferma sbagliata: resta, con l'errore nell'elenco.
+        html = await Testo(await c.InviaForm(elenco, $"/Aziende/Elimina/{mia}", new() { ["conferma"] = "Alfa", ["ritorno"] = elenco }));
+        Assert.Contains("scrivi esattamente la ragione sociale", html);
+        Assert.Contains("Ripristina Alfa S.r.l.", html);
+
+        html = await Testo(await c.InviaForm(elenco, $"/Aziende/Elimina/{mia}", new() { ["conferma"] = "Alfa S.r.l.", ["ritorno"] = elenco }));
+        Assert.Contains("Alfa S.r.l. è stata eliminata", html);
+        Assert.False(await _app.ConDb(db => db.Aziende.AnyAsync(a => a.Id == mia)));
+
+        // Un'azienda non assegnata al consulente non si tocca.
+        Assert.Equal(HttpStatusCode.NotFound, (await c.InviaForm("/Aziende", $"/Aziende/CambiaStato/{altrui}", new())).StatusCode);
+        Assert.True(await _app.ConDb(db => db.Aziende.Where(a => a.Id == altrui).Select(a => a.Attiva).SingleAsync()));
+    }
+
+    [Fact]
+    public async Task Un_azienda_archiviata_si_elimina_con_tutti_i_suoi_dati()
     {
         var consulente = await Studio();
         var (acme, altra, persona) = await _app.ConDb(async db =>
@@ -243,7 +288,7 @@ public sealed class AziendeWebTests : IDisposable
 
         // Un'azienda attiva non si elimina; il pulsante compare solo dopo la disattivazione.
         Assert.DoesNotContain("Elimina definitivamente", WebUtility.HtmlDecode(await consulente.GetStringAsync($"/Onboarding?aziendaId={acme}")));
-        Assert.Contains("Prima disattiva l'azienda", await Testo(await Elimina("Acme S.r.l.")));
+        Assert.Contains("Prima archivia l'azienda", await Testo(await Elimina("Acme S.r.l.")));
         await consulente.InviaForm($"/Onboarding?aziendaId={acme}", $"/Aziende/CambiaStato/{acme}", new());
         Assert.Contains("Elimina definitivamente", WebUtility.HtmlDecode(await consulente.GetStringAsync($"/Onboarding?aziendaId={acme}")));
 

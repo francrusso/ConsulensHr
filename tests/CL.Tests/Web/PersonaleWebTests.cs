@@ -41,7 +41,7 @@ public sealed class PersonaleWebTests : IDisposable
             ["DipendenteId"] = bianchi.ToString(), ["Tipo"] = "TempoIndeterminato", ["DataInizio"] = $"{anno}-02-01",
             ["RetribuzioneLordaAnnua"] = "30000", ["Mansione"] = "Consulenza grafica",
         };
-        Assert.Contains("Inserisci il CCNL", await Testo(await hr.InviaForm($"/Dipendenti/Assumi/{bianchi}", "/Dipendenti/Assumi", new(campi))));
+        Assert.Contains("Scegli il CCNL dall'elenco", await Testo(await hr.InviaForm($"/Dipendenti/Assumi/{bianchi}", "/Dipendenti/Assumi", new(campi))));
         var html = await Testo(await hr.InviaForm($"/Dipendenti/Assumi/{bianchi}", "/Dipendenti/Assumi", new(campi) { ["Tipo"] = "LavoroAutonomo" }));
         Assert.Contains("Incarico registrato", html);
         Assert.Contains("Professionista esterno", html);
@@ -323,13 +323,13 @@ public sealed class PersonaleWebTests : IDisposable
 
         var contrattoCampi = new Dictionary<string, string>
         {
-            ["contratto.ContrattoId"] = contratto.ToString(), ["contratto.Tipo"] = "TempoIndeterminato", ["contratto.Ccnl"] = "Commercio",
+            ["contratto.ContrattoId"] = contratto.ToString(), ["contratto.Tipo"] = "TempoIndeterminato", ["contratto.Ccnl"] = "H011",
             ["contratto.Livello"] = "3", ["contratto.Mansione"] = "Responsabile vendite", ["contratto.DataInizio"] = "2025-01-01",
             ["contratto.RetribuzioneLordaAnnua"] = "32.000", ["contratto.MensilitaAnnue"] = "14", ["contratto.OreSettimanaliFullTime"] = "40",
             ["contratto.PercentualePartTime"] = "100", ["contratto.GiorniLavorativiSettimana"] = "5",
             ["contratto.OreFerieAnnue"] = "160", ["contratto.OreRolAnnue"] = "72"
         };
-        Assert.Contains("Inserisci il CCNL", await Testo(await hr.InviaForm(pagina, $"/Dipendenti/ModificaContratto/{rossi}", new(contrattoCampi) { ["contratto.Ccnl"] = "" })));
+        Assert.Contains("Scegli il CCNL dall'elenco", await Testo(await hr.InviaForm(pagina, $"/Dipendenti/ModificaContratto/{rossi}", new(contrattoCampi) { ["contratto.Ccnl"] = "" })));
         var html = await Testo(await hr.InviaForm(pagina, $"/Dipendenti/ModificaContratto/{rossi}", new(contrattoCampi)));
         Assert.Contains("Contratto aggiornato", html);
         Assert.Contains("class=\"mansione-profilo\">Responsabile vendite<", html); // sotto l'azienda, nell'intestazione

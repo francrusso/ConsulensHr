@@ -38,7 +38,7 @@ public sealed class SocietariForm
     [Display(Name = "Data di inizio attività")]
     public DateOnly? DataInizioAttivita { get; set; }
 
-    [Required(ErrorMessage = "Inserisci la PEC."), EmailAddress(ErrorMessage = "PEC non valida."), StringLength(256), Display(Name = "PEC")]
+    [EmailAddress(ErrorMessage = "PEC non valida."), StringLength(256), Display(Name = "PEC (facoltativa)")]
     public string? Pec { get; set; }
 
     [EmailAddress(ErrorMessage = "Email non valida."), StringLength(256), Display(Name = "Email ordinaria")]
@@ -140,7 +140,8 @@ public sealed class PosizioniForm
     [StringLength(500), Display(Name = "Contratti integrativi o aziendali")]
     public string? ContrattiIntegrativi { get; set; }
     public List<VoceInailForm> VociInail { get; set; } = [];
-    [Required(ErrorMessage = "Indica il CCNL applicato."), StringLength(150), Display(Name = "CCNL applicato")]
+    // Obbligatorio e solo dall'archivio CNEL: lo controlla CcnlDallArchivio nell'azione.
+    [StringLength(150), Display(Name = "CCNL applicato")]
     public string? Ccnl { get; set; }
     [Required(ErrorMessage = "Inserisci la matricola INPS."), StringLength(30), Display(Name = "Matricola aziendale INPS")]
     public string? MatricolaInps { get; set; }
@@ -229,8 +230,8 @@ public sealed class OnboardingController(
         if (azienda is null) return utente.IsConsulente ? RedirectToAction("Index", "Aziende") : NotFound();
 
         // Profilo completo: sezioni a schede (si parte dai dati societari).
-        // Durante il percorso guidato si può tornare ai passi già fatti, non saltare in avanti.
-        var p = profilo.Completato ? Math.Clamp(passo ?? 1, 1, PassoRichieste) : Math.Clamp(passo ?? profilo.Passo, 1, profilo.Passo);
+        // Stessa pagina a schede in ogni stato: si apre qualsiasi sezione; senza indicazione, la prima ancora da compilare.
+        var p = Math.Clamp(passo ?? (profilo.Completato ? 1 : profilo.Passo), 1, PassoRichieste);
         return await Mostra(azienda, profilo, p, FormDi(p, azienda, profilo));
     }
 
@@ -248,7 +249,7 @@ public sealed class OnboardingController(
                 azienda.AggiornaAnagrafica(form.RagioneSociale, form.CodiceFiscale, azienda.Indirizzo, azienda.Cap, azienda.Comune, azienda.Provincia,
                     string.IsNullOrWhiteSpace(form.Email) ? azienda.Email : form.Email);
                 profilo.ImpostaDatiSocietari(new DatiSocietari(form.FormaGiuridica!, form.NumeroRea, form.CodiceAteco!,
-                    form.DataInizioAttivita, form.Pec!, form.Telefono));
+                    form.DataInizioAttivita, form.Pec, form.Telefono));
                 azienda.ImpostaTipoAvvio(form.TipoAvvio);
                 profilo.ImpostaSubentro(form.TipoAvvio == TipoAvvio.CambioConsulente);
             })) return await Mostra(azienda, profilo, 1, form);
@@ -310,6 +311,7 @@ public sealed class OnboardingController(
             if (!Prova(profilo.ImpostaSenzaContratti)) return await Mostra(azienda, profilo, 4, form);
             return await SalvaEAvanza(azienda, profilo, 4);
         }
+        form.Ccnl = CcnlDallArchivio(form.Ccnl, nameof(form.Ccnl)) ?? form.Ccnl;
         if (!ModelState.IsValid
             || !Prova(() => profilo.ImpostaPosizioni(new PosizioniLavoro(form.Ccnl!, form.MatricolaInps!, form.InailCodiceDitta!, form.InailPat!,
                 form.CassaEdile, form.EnteBilaterale, form.FondoPensione, form.GiorniLavorativiSettimana, form.OreSettimanali)
@@ -430,7 +432,7 @@ public sealed class OnboardingController(
     {
         await Salva(profilo);
         // Profilo completo: si resta sulla scheda appena salvata; durante il percorso si va al passo successivo.
-        if (profilo.Completato) Conferma("Modifiche salvate.");
+        Conferma("Modifiche salvate.");
         // Il passo "Cambio consulente" c'è solo per chi arriva da un altro consulente.
         var prossimo = passo + 1 == ProfiloAzienda.PassoSubentro && !profilo.Subentro ? ProfiloAzienda.UltimoPasso : passo + 1;
         return TornaAlPasso(azienda, profilo.Completato ? passo : prossimo);

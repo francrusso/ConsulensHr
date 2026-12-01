@@ -17,6 +17,12 @@ public sealed class OnboardingWebTests : IDisposable
 
     private static async Task<string> Testo(HttpResponseMessage r) => WebUtility.HtmlDecode(await r.Content.ReadAsStringAsync());
 
+    /// <summary>Titolo della sezione aperta nel Profilo azienda (le schede sono sempre tutte visibili).</summary>
+    private static string Sezione(string html) =>
+        System.Text.RegularExpressions.Regex.Replace(
+            System.Text.RegularExpressions.Regex.Match(html, "id=\"titoloPasso\">(.*?)</h2>", System.Text.RegularExpressions.RegexOptions.Singleline).Groups[1].Value,
+            "<[^>]+>", "").Trim();
+
     private async Task<HttpClient> ReferenteNuovo(TipoAvvio tipo = TipoAvvio.NuovaAttivita)
     {
         _aziendaId = await _app.ConDb(async db =>
@@ -53,7 +59,7 @@ public sealed class OnboardingWebTests : IDisposable
     };
     private static readonly Dictionary<string, string> Posizioni = new()
     {
-        ["Ccnl"] = "Commercio e terziario", ["MatricolaInps"] = "4912345678", ["InailCodiceDitta"] = "12345678", ["InailPat"] = "87654321",
+        ["Ccnl"] = "H011", ["MatricolaInps"] = "4912345678", ["InailCodiceDitta"] = "12345678", ["InailPat"] = "87654321",
         ["GiorniLavorativiSettimana"] = "5", ["OreSettimanali"] = "40",
     };
     private static readonly Dictionary<string, string> Paghe = new()
@@ -70,18 +76,21 @@ public sealed class OnboardingWebTests : IDisposable
         // Qualsiasi pagina porta al percorso guidato, con il menù ridotto.
         var html = WebUtility.HtmlDecode(await hr.GetStringAsync("/Dipendenti"));
         Assert.Contains("Benvenuto in Consulens HR", html);
-        Assert.Contains("1. Dati societari", html);
+        Assert.Contains("Profilo azienda", html); // stesso titolo e stesse schede del consulente
+        Assert.Contains("Dati societari", Sezione(html));
         Assert.DoesNotContain(">Dipendenti</div>", html);
 
-        // Non si salta al riepilogo.
-        Assert.Contains("1. Dati societari", WebUtility.HtmlDecode(await hr.GetStringAsync("/Onboarding?passo=6")));
+        // Stessa pagina a schede: si può aprire anche il riepilogo, ma non si conferma finché mancano dati.
+        Assert.Contains("Riepilogo", Sezione(WebUtility.HtmlDecode(await hr.GetStringAsync("/Onboarding?passo=7"))));
+        Assert.Contains("Mancano ancora", await Testo(await Passo(hr, "Conferma", new() { ["privacy"] = "true" })));
+        Assert.Contains("Dati societari", Sezione(WebUtility.HtmlDecode(await hr.GetStringAsync("/Onboarding"))));
 
-        Assert.Contains("2. Sedi", await Testo(await Passo(hr, "Societari", new(Societari))));
-        Assert.Contains("3. Legale rappresentante", await Testo(await Passo(hr, "Sedi", new(Sedi))));
-        Assert.Contains("4. Contratto e posizioni", await Testo(await Passo(hr, "Legale", new(Legale))));
-        Assert.Contains("5. Paghe", await Testo(await Passo(hr, "Posizioni", new(Posizioni))));
+        Assert.Contains("Sedi", Sezione(await Testo(await Passo(hr, "Societari", new(Societari)))));
+        Assert.Contains("Legale rappresentante", Sezione(await Testo(await Passo(hr, "Sedi", new(Sedi)))));
+        Assert.Contains("Contratto e posizioni", Sezione(await Testo(await Passo(hr, "Legale", new(Legale)))));
+        Assert.Contains("Paghe", Sezione(await Testo(await Passo(hr, "Posizioni", new(Posizioni)))));
         html = await Testo(await Passo(hr, "Paghe", new(Paghe)));
-        Assert.Contains("6. Riepilogo", html);
+        Assert.Contains("Riepilogo", Sezione(html));
         Assert.Contains("Via Po 5, 10123 Torino (TO)", html);
         Assert.Contains("IT60X0542811101000000123456", html);
 
@@ -121,17 +130,17 @@ public sealed class OnboardingWebTests : IDisposable
 
         // Titolari effettivi diversi dal legale rappresentante: almeno uno, quote entro il 100%.
         var legale = new Dictionary<string, string>(Legale) { ["LegaleUnicoTitolare"] = "false" };
-        Assert.Contains("3. Legale rappresentante", await Testo(await Passo(hr, "Legale", legale)));
+        Assert.Contains("Legale rappresentante", Sezione(await Testo(await Passo(hr, "Legale", legale))));
         legale["Titolari[0].Nome"] = "Anna"; legale["Titolari[0].Cognome"] = "Verdi";
         legale["Titolari[0].CodiceFiscale"] = "VRDNNA80A41F205K"; legale["Titolari[0].Quota"] = "60";
-        Assert.Contains("4. Contratto e posizioni", await Testo(await Passo(hr, "Legale", legale)));
+        Assert.Contains("Contratto e posizioni", Sezione(await Testo(await Passo(hr, "Legale", legale))));
 
         var posizioni = new Dictionary<string, string>(Posizioni)
         {
             ["Csc"] = "70708", ["CodiciAutorizzazione"] = "3N", ["VociInail[0].Voce"] = "0722", ["VociInail[0].Tasso"] = "4,5",
         };
         var html = await Testo(await Passo(hr, "Posizioni", posizioni));
-        Assert.Contains("5. Paghe", html);
+        Assert.Contains("Paghe", Sezione(html));
 
         // Dopo le paghe arriva il passo del cambio consulente, poi il riepilogo (7).
         html = await Testo(await Passo(hr, "Paghe", new(Paghe)
@@ -144,12 +153,12 @@ public sealed class OnboardingWebTests : IDisposable
         {
             ["Referenti[0].Ambito"] = "RisorseUmane", ["Referenti[0].Nome"] = "Giulia Neri", ["Referenti[0].Email"] = "hr@acme.test",
         }));
-        Assert.Contains("6. Cambio consulente", html);
+        Assert.Contains("Cambio consulente", Sezione(html));
         html = await Testo(await Passo(hr, "Subentro", new()
         {
             ["ConsulentePrecedente"] = "Studio Neri", ["DataSubentro"] = "2026-12-01", ["UltimoMeseElaborato"] = "2026-11",
         }));
-        Assert.Contains("7. Riepilogo", html);
+        Assert.Contains("Riepilogo", Sezione(html));
         Assert.Contains("Verdi Anna (60%)", html);
         Assert.Contains("0722", html);
         Assert.Contains("Studio Neri", html);
@@ -173,7 +182,7 @@ public sealed class OnboardingWebTests : IDisposable
         await Passo(hr, "Legale", new(Legale));
         await Passo(hr, "Posizioni", new(Posizioni));
         var html = await Testo(await Passo(hr, "Paghe", new(Paghe)));
-        Assert.Contains("6. Riepilogo", html);
+        Assert.Contains("Riepilogo", Sezione(html));
         Assert.DoesNotContain("Cambio consulente", html);
     }
 
@@ -185,13 +194,13 @@ public sealed class OnboardingWebTests : IDisposable
 
         var sedi = new Dictionary<string, string>(Sedi) { ["LegaleCap"] = "201", ["Unita[0].Via"] = "" };
         var html = await Testo(await Passo(hr, "Sedi", sedi));
-        Assert.Contains("2. Sedi", html);
+        Assert.Contains("Sedi", Sezione(html));
         Assert.Contains("CAP di 5 cifre", html);
         Assert.Contains("Inserisci l'indirizzo", html);
 
         await Passo(hr, "Sedi", new(Sedi));
         html = await Testo(await Passo(hr, "Legale", new(Legale) { ["CodiceFiscale"] = "ABC" }));
-        Assert.Contains("3. Legale rappresentante", html);
+        Assert.Contains("Legale rappresentante", Sezione(html));
         Assert.Equal(3, (await _app.ConDb(db => db.ProfiliAzienda.SingleAsync())).Passo);
     }
 
@@ -208,23 +217,28 @@ public sealed class OnboardingWebTests : IDisposable
         Assert.Contains("Profilo azienda", scheda);
         Assert.Contains("ACME S.R.L.", scheda);
         Assert.Contains("Da completare", scheda);
-        Assert.Contains("1. Dati societari", scheda);
+        Assert.Contains("Dati societari", Sezione(scheda));
         Assert.Contains("Referenti con accesso al portale", scheda);
-        Assert.Contains("Disattiva", scheda);
+        Assert.Contains("Archivia", scheda);
         Assert.Contains("Profilo da completare", WebUtility.HtmlDecode(await consulente.GetStringAsync("/Aziende")));
 
         var pagina = $"/Onboarding?aziendaId={_aziendaId}";
         var html = await Testo(await Passo(consulente, "Societari", new(Societari) { ["aziendaId"] = _aziendaId.ToString() }, pagina));
-        Assert.Contains("2. Sedi", html);
+        Assert.Contains("Sedi", Sezione(html));
 
         scheda = WebUtility.HtmlDecode(await consulente.GetStringAsync($"/Aziende/Dettaglio/{_aziendaId}"));
-        Assert.Contains("2. Sedi", scheda);
+        Assert.Contains("Sedi", Sezione(scheda));
 
         // Il referente vede la stessa pagina, senza le azioni dello studio.
         var suo = WebUtility.HtmlDecode(await hr.GetStringAsync("/Onboarding"));
-        Assert.Contains("2. Sedi", suo);
+        Assert.Contains("Sedi", Sezione(suo));
         Assert.DoesNotContain("Referenti con accesso al portale", suo);
-        Assert.DoesNotContain("Disattiva", suo);
+        Assert.DoesNotContain("Archivia", suo);
+
+        // Matita dell'elenco e nome portano alla stessa schermata.
+        var modifica = await consulente.GetAsync($"/Aziende/Modifica/{_aziendaId}");
+        Assert.Equal("/Onboarding", modifica.RequestMessage!.RequestUri!.AbsolutePath);
+        Assert.Contains("Dati societari", Sezione(WebUtility.HtmlDecode(await modifica.Content.ReadAsStringAsync())));
     }
 
     [Fact]
@@ -248,5 +262,16 @@ public sealed class OnboardingWebTests : IDisposable
         var r = await c.GetAsync("/Indirizzi/Comuni?q=Milano");
         Assert.Equal("application/json", r.Content.Headers.ContentType?.MediaType);
         Assert.Contains("Milano (MI)", await r.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public void La_pec_e_facoltativa()
+    {
+        var p = new ProfiloAzienda(Guid.NewGuid());
+        p.ImpostaDatiSocietari(new("S.r.l.", null, "47.11", null, "  ", null));
+        Assert.Null(p.Pec);
+        Assert.DoesNotContain("dati societari", p.Mancanti());
+        p.ImpostaDatiSocietari(new("S.r.l.", null, "47.11", null, "ACME@PEC.IT", null));
+        Assert.Equal("acme@pec.it", p.Pec);
     }
 }

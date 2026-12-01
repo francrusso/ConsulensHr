@@ -32,7 +32,8 @@
         </div>
         <div class="col-md-6 solo-dipendente">
             <label asp-for="Ccnl" class="form-label"></label>
-            <input asp-for="Ccnl" class="form-control" placeholder="es. Commercio – Terziario Confcommercio" aria-required="true" />
+            <partial name="_SelectCcnl" model="@(("Ccnl", "Ccnl", Model.Ccnl, (string?)"Livello"))" />
+            <span asp-validation-for="Ccnl" class="text-danger"></span>
         </div>
         <div class="col-md-2 solo-dipendente">
             <label asp-for="Livello" class="form-label"></label>

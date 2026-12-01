@@ -250,3 +250,88 @@ public class PagheTests
         Assert.Equal(Math.Round((6_000m - 56_224m / 12) * 0.01m, 2), c.Voci.Single(v => v.Codice == CodiciVoce.ContributoAggiuntivo).Importo);
     }
 }
+
+public class CcnlCedTests
+{
+    private static DatiRapporto Ced(string livello, DateOnly inizio) => new()
+    {
+        Ccnl = CcnlCed.Definizione, Livello = livello, Qualifica = CcnlCed.Definizione.QualificaPredefinita(livello),
+        Tipo = TipoContratto.TempoIndeterminato, DataInizio = inizio, RetribuzioneLordaAnnua = 0, MensilitaContratto = 14,
+    };
+
+    private static Cedolino Calcola(DatiRapporto r, int anno, int mese) =>
+        MotorePaghe.Calcola(new RichiestaCedolino { Anno = anno, Mese = mese, Rapporto = r, Azienda = new DatiAzienda { NumeroDipendenti = 8 } });
+
+    [Fact]
+    public void Terzo_livello_tranche_di_giugno_2026_senza_scatti_per_i_nuovi_assunti()
+    {
+        Assert.Equal(1861.71m, Calcola(Ced("III", new(2020, 1, 1)), 2026, 5).RetribuzioneMensile);
+        var c = Calcola(Ced("III", new(2020, 1, 1)), 2026, 6);
+        Assert.Equal(1907.12m, c.RetribuzioneMensile);
+        Assert.Equal(0, c.ScattiMaturati); // assunto dopo il 31.12.2018
+        Assert.Equal(11.02m, c.QuotaOraria); // 1907,12 / 173
+        Assert.Contains(c.Voci, v => v.Descrizione.StartsWith("EBCE") && v.Importo == 4m);
+        Assert.Contains(c.Voci, v => v.Descrizione.StartsWith("Fondo EASI") && v.Importo == 2.50m);
+        Assert.Contains(c.OneriDatore, o => o.Descrizione.StartsWith("Fondo EASI") && o.Importo == 17m);
+    }
+
+    [Fact]
+    public void Scatti_solo_per_chi_era_in_forza_nel_2018()
+    {
+        var c = Calcola(Ced("III", new(2015, 1, 1)), 2026, 6);
+        Assert.Equal(5, c.ScattiMaturati);
+        Assert.Equal(1907.12m + 5 * 33m, c.RetribuzioneMensile);
+    }
+
+    [Fact]
+    public void Indennita_di_funzione_dei_quadri_sale_a_settembre()
+    {
+        Assert.Equal(2764.28m + 250m, Calcola(Ced("Q", new(2020, 1, 1)), 2026, 8).RetribuzioneMensile);
+        var c = Calcola(Ced("Q", new(2020, 1, 1)), 2026, 9);
+        Assert.Equal(2764.28m + 258m, c.RetribuzioneMensile);
+        Assert.Equal(Qualifica.Quadro, c.Qualifica);
+        Assert.Contains(c.Voci, v => v.Descrizione == "Indennità di funzione quadri" && v.Importo == 258m);
+    }
+
+    [Theory]
+    [InlineData("3S", "IIIS")]
+    [InlineData("III super", "IIIS")]
+    [InlineData("Quadri di direzione", "QD")]
+    [InlineData("5", "V")]
+    public void Livelli_ced(string testo, string livello) => Assert.Equal(livello, CcnlCed.Definizione.NormalizzaLivello(testo));
+
+    [Fact]
+    public void Anno_ced_con_quattordicesima_e_conguaglio()
+    {
+        var anno = ElaborazioneAnnua.Elabora(2026, 12, Ced("IV", new(2022, 3, 1)), new DatiAzienda(), new DatiFiscali(), _ => VociVariabili.Nessuna);
+        Assert.Equal(14, anno.Count);
+        Assert.Equal(anno[^1].Fisco.ImpostaNetta, anno[^1].Progressivi.IrpefTrattenuta);
+        Assert.Equal("H601", CatalogoCcnl.Riconosci("h601")!.CodiceCnel);
+        Assert.Equal("H601", CatalogoCcnl.Riconosci("CED")!.CodiceCnel);
+    }
+}
+
+public class ArchivioCnelTests
+{
+    [Fact]
+    public void Elenco_completo_con_i_ccnl_gestiti()
+    {
+        Assert.True(ArchivioCnel.Tutti.Count > 500);
+        Assert.True(ArchivioCnel.Trova("h011")!.Gestito);
+        Assert.True(ArchivioCnel.Trova("C011")!.Gestito);
+        Assert.Null(ArchivioCnel.Trova("Commercio"));
+    }
+
+    [Fact]
+    public void Senza_testo_propone_i_gestiti_e_con_il_codice_lo_mette_primo()
+    {
+        Assert.Equal(["C011", "H011", "H601"], ArchivioCnel.Cerca("").Select(v => v.Codice));
+        Assert.Equal("H011", ArchivioCnel.Cerca("h011")[0].Codice);
+        Assert.Contains(ArchivioCnel.Cerca("metalmeccanico"), v => v.Codice == "C011");
+        Assert.Contains(ArchivioCnel.Cerca("Confcommercio terziario"), v => v.Codice == "H011");
+    }
+
+    [Fact]
+    public void Descrizione_di_un_valore_vecchio_scritto_a_mano() =>
+        Assert.Equal("Commercio", ArchivioCnel.Descrizione("Commercio"));
+}

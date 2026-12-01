@@ -77,21 +77,21 @@ public sealed record AziendaRiga(Guid Id, string RagioneSociale, string PartitaI
     public StatoAzienda Stato => !Attiva ? StatoAzienda.Disattivata : ProfiloCompleto ? StatoAzienda.Attiva : StatoAzienda.DaCompletare;
 }
 
-/// <summary>Stato di un'azienda nell'elenco (pillole e colonna): attiva con profilo completo, da completare, disattivata.</summary>
+/// <summary>Stato di un'azienda nell'elenco (pillole e colonna): attiva con profilo completo, da completare, archiviata (disattivata).</summary>
 public enum StatoAzienda { Attiva, DaCompletare, Disattivata }
 
 public static class StatoAziendaExtensions
 {
     public static string Chiave(this StatoAzienda s) => s switch
     {
-        StatoAzienda.Attiva => "attive", StatoAzienda.DaCompletare => "da-completare", _ => "disattivate",
+        StatoAzienda.Attiva => "attive", StatoAzienda.DaCompletare => "da-completare", _ => "archiviate",
     };
 
     public static string Descrizione(this StatoAzienda s, bool plurale = false) => s switch
     {
         StatoAzienda.Attiva => plurale ? "Attive" : "Attiva",
         StatoAzienda.DaCompletare => "Profilo da completare",
-        _ => plurale ? "Disattivate" : "Disattivata",
+        _ => plurale ? "Archiviate" : "Archiviata",
     };
 
     public static string Colore(this StatoAzienda s) => s switch
@@ -130,6 +130,7 @@ public sealed class AziendeController(AppDbContext db, ServizioConsulentiAziende
                 db.Dipendenti.Count(d => d.AziendaId == a.Id),
                 db.ProfiliAzienda.Any(p => p.AziendaId == a.Id && p.CompletatoIl != null)))
             .ToListAsync();
+        if (stato == "disattivate") stato = "archiviate"; // vecchi link
         var scelto = Enum.GetValues<StatoAzienda>().Cast<StatoAzienda?>().FirstOrDefault(s => s!.Value.Chiave() == stato);
         var righe = scelto is { } st ? tutte.Where(a => a.Stato == st).ToList() : tutte;
 
@@ -144,11 +145,9 @@ public sealed class AziendeController(AppDbContext db, ServizioConsulentiAziende
 
     public IActionResult Nuova() => View("Form", new AziendaForm());
 
-    public async Task<IActionResult> Modifica(Guid id)
-    {
-        var azienda = await db.Aziende.FindAsync(id);
-        return azienda is null ? NotFound() : View("Form", AziendaForm.Da(azienda));
-    }
+    /// <summary>La modifica di un'azienda è il suo Profilo azienda (Dati societari): una sola schermata da ogni punto di accesso.</summary>
+    public async Task<IActionResult> Modifica(Guid id) =>
+        await db.Aziende.AnyAsync(a => a.Id == id) ? RedirectToAction("Index", "Onboarding", new { aziendaId = id, passo = 1 }) : NotFound();
 
     [HttpPost, ValidateAntiForgeryToken, RequestSizeLimit(LoghiAziende.DimensioneMassima + 256 * 1024)]
     public async Task<IActionResult> Salva(AziendaForm form)
@@ -250,32 +249,33 @@ public sealed class AziendeController(AppDbContext db, ServizioConsulentiAziende
     public IActionResult Dettaglio(Guid id) => RedirectToAction("Index", "Onboarding", new { aziendaId = id });
 
     /// <summary>
-    /// Elimina per sempre un'azienda disattivata con tutti i suoi dati (vedi <see cref="EliminazioneAzienda"/>):
-    /// la conferma è la ragione sociale scritta per intero.
+    /// Elimina per sempre un'azienda archiviata con tutti i suoi dati (vedi <see cref="EliminazioneAzienda"/>):
+    /// la conferma è la ragione sociale scritta per intero. Dall'elenco o dal profilo; in caso di errore si torna lì.
     /// </summary>
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> Elimina(Guid id, string? conferma)
+    public async Task<IActionResult> Elimina(Guid id, string? conferma, string? ritorno)
     {
         var nome = await db.Aziende.Where(a => a.Id == id).Select(a => a.RagioneSociale).FirstOrDefaultAsync();
         if (nome is null) return NotFound();
         if (await eliminazione.EliminaAsync(id, conferma) is { } errore)
         {
             Errore(errore);
-            return RedirectToAction("Index", "Onboarding", new { aziendaId = id });
+            return Url.IsLocalUrl(ritorno) ? LocalRedirect(ritorno) : RedirectToAction("Index", "Onboarding", new { aziendaId = id });
         }
         Conferma($"{nome} è stata eliminata con tutti i suoi dati.");
         return RedirectToAction(nameof(Index));
     }
 
+    /// <summary>Archivia un'azienda attiva (esce dalle attive, i dati restano) o ripristina un'azienda archiviata.</summary>
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> CambiaStato(Guid id)
+    public async Task<IActionResult> CambiaStato(Guid id, string? ritorno)
     {
         var azienda = await db.Aziende.FindAsync(id);
         if (azienda is null) return NotFound();
         if (azienda.Attiva) azienda.Disattiva(); else azienda.Riattiva();
         await db.SaveChangesAsync();
-        Conferma(azienda.Attiva ? "Azienda riattivata." : "Azienda disattivata.");
-        return RedirectToAction("Index", "Onboarding", new { aziendaId = id });
+        Conferma(azienda.Attiva ? $"{azienda.RagioneSociale} è di nuovo attiva." : $"{azienda.RagioneSociale} è stata archiviata: ora si può anche eliminare.");
+        return Url.IsLocalUrl(ritorno) ? LocalRedirect(ritorno) : RedirectToAction("Index", "Onboarding", new { aziendaId = id });
     }
 
     /// <summary>Il campo del form a cui si riferisce un messaggio del dominio (riconosciuto dal testo); "" = errore generale.</summary>

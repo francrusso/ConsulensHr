@@ -47,7 +47,7 @@
             </div>
             <dl class="campi-profilo valori-profilo mb-0">
                 <div><dt>Tipo di rapporto</dt><dd>@corrente.Tipo.Descrizione()</dd></div>
-                <div><dt>CCNL</dt><dd>@V(corrente.Ccnl)</dd></div>
+                <div><dt>CCNL</dt><dd>@CL.Domain.Paghe.Ccnl.ArchivioCnel.Descrizione(corrente.Ccnl)</dd></div>
                 <div><dt>Livello</dt><dd>@V(corrente.Livello)</dd></div>
                 <div><dt>Mansione</dt><dd>@V(corrente.Mansione)</dd></div>
                 <div><dt>Data di inizio</dt><dd>@corrente.DataInizio.ToString("dd/MM/yyyy")</dd></div>

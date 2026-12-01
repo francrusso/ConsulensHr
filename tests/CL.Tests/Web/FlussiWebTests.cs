@@ -78,7 +78,7 @@ public sealed class FlussiWebTests : IDisposable
         r = await client.InviaForm($"/Dipendenti/Assumi/{dipId}", "/Dipendenti/Assumi", new()
         {
             ["DipendenteId"] = dipId.ToString(), ["Tipo"] = "TempoIndeterminato", ["DataInizio"] = "2026-01-01",
-            ["Ccnl"] = "Commercio", ["Livello"] = "4", ["RetribuzioneLordaAnnua"] = "28.000,50", ["MensilitaAnnue"] = "14",
+            ["Ccnl"] = "H011", ["Livello"] = "4", ["RetribuzioneLordaAnnua"] = "28.000,50", ["MensilitaAnnue"] = "14",
             ["OreSettimanaliFullTime"] = "40", ["PercentualePartTime"] = "50", ["GiorniLavorativiSettimana"] = "5",
             ["OreFerieAnnue"] = "160", ["OreRolAnnue"] = "72"
         });
